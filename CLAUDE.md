@@ -194,9 +194,13 @@ The BMF logo is resolved in one place — `staffing_tool/paths.resolve_logo_path
 
 - **One exception view.** The table with share bars stays; the bar chart that repeated it is gone from this report. Don't add it back.
 - **Two staffing numbers, labeled.** `Staffing Rate` is the weekly report figure (capped at 100% a week, includes corrections entered after import). The "In service, day by day" column and the last summary line come from `leadership_dashboard.load_dashboard_data` / `summarize_weeks`: every day counted on its own against 12 vehicle shifts a day, extras above plan shown, no credit across days. They differ on purpose and the note under the weekly table says so. The day-by-day figures exist only from `CURRENT_DEFINITIONS_FROM_WEEK`; weeks without schedule rows show `n/a`, and the line and column are left off when no week has any.
-- **Rotor wing availability is over the net plan.** `rw_planned` from `compute_week_metrics` (base total minus `rw_planned_removed`) is summed per base, so an aircraft out of service is never a gap (Mansfield read 59.2% before this). `quarterly_pdf_report.py` still builds its base table from the gross total (`cfg.rw_total_unit_days * n`) and has the same problem.
-- **No em dashes in report text.** Empty cells say `n/a` here and in `shortfall.reason_table_rows`. The weekly and quarterly reports still use the `EM` placeholder in other tables.
+- **Rotor wing availability is over the net plan.** `rw_planned` from `compute_week_metrics` (base total minus `rw_planned_removed`) is summed per base, so an aircraft out of service is never a gap (Mansfield read 59.2% before this). The quarterly and annual reports (`quarterly_pdf_report.load_window_report_data`) do the same.
+- **No em dashes in report text.** Empty cells say `n/a` (`report_html.EM`, `report_style.EM_DASH`, the weekly/quarterly/monthly `EM`, and `shortfall.reason_table_rows`), and titles use a colon. En dashes in date ranges stay. The Excel exports still use an em dash placeholder.
 - A missing week inside the window (no row between two stored weeks) is named in the note under the weekly table.
+
+### Weekly report (operational email)
+
+Order: summary (four plain lines: staffing vs target, OT, exception count and top drivers, bases under the rotor wing target), KPIs (two rows of three tiles), 8-week trend, daily detail, coverage by base, why coverage fell short, day/night and role fill, overtime, exceptions. The exception bar chart is gone from the HTML (the share-bar table carries it, same as the monthly); the PDF still draws it. `report_html.reasons_block` prints one sentence ("Every planned vehicle-day was staffed", plus the out-of-service count) instead of a table of zeros. Day fill above 100% is real (extra vehicles above the plan) and gets a one-line note under the table.
 
 ### HTML/email report constraints
 

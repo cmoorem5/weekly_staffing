@@ -66,7 +66,7 @@ from staffing_tool.shortfall import (
     reason_table_rows,
 )
 
-EM = "\u2014"
+EM = "n/a"
 BASE_ORDER = BASE_DISPLAY_ORDER
 DAILY_CREW_TARGET = REQUIRED_DAY // 7 + REQUIRED_NIGHT // 7  # 12
 
@@ -749,7 +749,7 @@ def _exception_bar_chart(ctx: WeeklyReportContext):
 
 def build_pdf(ctx: WeeklyReportContext, output_path: str) -> str:
     style.register_fonts()
-    running_header = f"Weekly Staffing Report \u2014 Week of {ctx.week_of}"
+    running_header = f"Weekly Staffing Report: Week of {ctx.week_of}"
     on_first, on_later = style.make_page_callbacks(
         footer_short_title="Weekly Staffing",
         running_header_title=running_header,
@@ -848,34 +848,75 @@ def _html_data_table(
     return rh.data_table(headers, rows, right_cols=right_cols, total_row=total_row)
 
 
-def build_html(ctx: WeeklyReportContext, output_path: str) -> str:
-    leave_rows, total = _leave_rows(ctx)
-    top2 = _leave_top2(ctx)
-    navy, blue, lgray, mgray = (
-        "#052C47",
-        "#2A4492",
-        "#E6E6E6",
-        "#CBC7D1",
+def _summary_lines(ctx: WeeklyReportContext) -> list[str]:
+    """Plain-language lines for the top of the report; facts against targets."""
+    kpi = dict(ctx.kpi_data)
+    targets = ctx.trend_targets
+    lines: list[str] = []
+
+    staffing = kpi.get("Staffing Rate")
+    if staffing:
+        line = f"Staffing was {staffing} for the week"
+        target = targets.get("Staffing Rate")
+        line += (
+            f", against a \u2265 {100 * target:.0f}% target."
+            if target is not None
+            else "."
+        )
+        lines.append(line)
+
+    ot = kpi.get("OT Dependency")
+    if ot:
+        ot_total = sum(row[3] for row in ctx.ot_by_role)
+        target = targets.get("OT Dependency")
+        target_txt = (
+            f" (target \u2264 {100 * target:.0f}%)" if target is not None else ""
+        )
+        lines.append(f"OT dependency was {ot}{target_txt}, {ot_total} OT shifts.")
+
+    exceptions = sum(count for _code, count in ctx.leave_breakdown)
+    drivers = ", ".join(
+        f"{code} ({count})"
+        for code, count in sorted(
+            ctx.leave_breakdown, key=lambda r: r[1], reverse=True
+        )[:2]
+        if count
+    )
+    lines.append(
+        f"{exceptions} shift exceptions" + (f", mostly {drivers}." if drivers else ".")
     )
 
-    trend_b64 = _fig_to_png_base64(_build_trend_fig(ctx)) if ctx.trend_data else ""
-    exc_chart_b64 = _fig_to_png_base64(_build_exception_bar_fig(ctx))
-
-    kpi_strip = rh.kpi_strip(ctx.kpi_data, ctx.kpi_status)
-
-    max_count = max((c for _, c in ctx.leave_breakdown), default=1) or 1
-    exc_rows = ""
-    for code, count, pct in leave_rows:
-        # One bar color, matching the exception chart; top drivers in bold.
-        weight = "font-weight:bold;" if code in top2 else ""
-        bar_w = int(100 * count / max_count) if count else 0
-        exc_rows += (
-            f'<tr><td style="padding:6px 8px;font-weight:bold;border:1px solid {mgray};">{code}</td>'
-            f'<td style="padding:6px 4px;text-align:right;border:1px solid {mgray};{weight}">{count}</td>'
-            f'<td style="padding:6px 4px;text-align:right;border:1px solid {mgray};{weight}">{pct}</td>'
-            f'<td style="padding:6px 8px;border:1px solid {mgray};">'
-            f"{rh.share_bar(bar_w, blue)}</td></tr>"
+    rw_target = targets.get("System RW Coverage %")
+    if rw_target is not None:
+        short = [
+            f"{row[0]} {_pct(v / 100)}"
+            for row in ctx.base_coverage
+            if (v := style.pct_value(row[2])) is not None and v < 100 * rw_target
+        ]
+        lines.append(
+            f"Below the rotor wing availability target: {', '.join(short)}."
+            if short
+            else "Every base met its rotor wing availability target."
         )
+    return lines
+
+
+def build_html(ctx: WeeklyReportContext, output_path: str) -> str:
+    top2 = _leave_top2(ctx)
+    navy, lgray, mgray = "#052C47", "#E6E6E6", "#CBC7D1"
+
+    trend_b64 = _fig_to_png_base64(_build_trend_fig(ctx)) if ctx.trend_data else ""
+
+    # Two rows keep the tile labels on one line: coverage first, then the mix.
+    tiles = {k[0]: k for k in ctx.kpi_data}
+    first = ["Staffing Rate", "System RW %", "System GR %"]
+    rows_of_tiles = [
+        [tiles[n] for n in first if n in tiles],
+        [tiles[n] for n in tiles if n not in first],
+    ]
+    kpi_html = '<div style="height:8px;"></div>'.join(
+        rh.kpi_strip(r, ctx.kpi_status) for r in rows_of_tiles if r
+    )
 
     banner = rh.title_banner(
         title="WEEKLY STAFFING REPORT",
@@ -883,7 +924,7 @@ def build_html(ctx: WeeklyReportContext, output_path: str) -> str:
         meta=f"Prepared {ctx.prepared_date} &middot; CONFIDENTIAL",
     )
 
-    grid_label = " &middot; ".join(EXCEPTION_GRID_COLS)
+    grid_label = ", ".join(EXCEPTION_GRID_COLS)
 
     daily_rows = [list(r) for r in ctx.daily_data]
     ft, rw, gr, exc = ctx.daily_totals
@@ -907,10 +948,9 @@ def build_html(ctx: WeeklyReportContext, output_path: str) -> str:
         right_cols={1, 2, 3, 4},
     )
 
-    ot_rows = _ot_rows(ctx)
     ot_table = _html_data_table(
         ["Role", "Day", "Night", "Total"],
-        ot_rows,
+        _ot_rows(ctx),
         navy=navy,
         lgray=lgray,
         mgray=mgray,
@@ -933,10 +973,7 @@ def build_html(ctx: WeeklyReportContext, output_path: str) -> str:
     )
     # Sections the week was imported without show one line, not zeros.
     exc_role_section = (
-        exc_role_table
-        + '<p style="font-size:11px;color:#555;margin:10px 0 0;">Shift counts by '
-        "role and exception type (AT &middot; LT &middot; SICK &middot; LOA "
-        "&middot; JURY &middot; BREV).</p>"
+        exc_role_table + rh.note("Shift counts by role and exception type.")
         if ctx.has_role_exceptions
         else rh.note(NO_ROLE_EXCEPTIONS_NOTE)
     )
@@ -944,13 +981,10 @@ def build_html(ctx: WeeklyReportContext, output_path: str) -> str:
         daily_table if ctx.has_daily_detail else rh.note(NO_DAILY_DETAIL_NOTE)
     )
 
+    counts = dict(ctx.leave_breakdown)
     top2_note = ", ".join(
-        f"{code} ({next(c for cd, c in ctx.leave_breakdown if cd == code)})"
-        for code in sorted(
-            top2,
-            key=lambda c: next(x for cd, x in ctx.leave_breakdown if cd == c),
-            reverse=True,
-        )
+        f"{code} ({counts[code]})"
+        for code in sorted(top2, key=lambda c: counts[c], reverse=True)
     )
 
     dn_table = _html_data_table(
@@ -961,7 +995,14 @@ def build_html(ctx: WeeklyReportContext, output_path: str) -> str:
         mgray=mgray,
         right_cols={1, 2},
     )
-    fill_section = ""
+    over_plan = any(
+        (v := style.pct_value(r[2])) is not None and v > 100 for r in ctx.day_night_fill
+    )
+    dn_note = (
+        rh.note("Fill above 100% means vehicles were staffed above the plan.")
+        if over_plan
+        else ""
+    )
     if ctx.role_fill:
         role_table = _html_data_table(
             ["Role", "Worked", "Capacity", "Fill Rate"],
@@ -971,20 +1012,19 @@ def build_html(ctx: WeeklyReportContext, output_path: str) -> str:
             mgray=mgray,
             right_cols={1, 2, 3},
         )
-        fill_note = (
-            '<p style="font-size:11px;color:#555;margin:10px 0 0;">'
+        fill_note = rh.note(
             "Worked = staffed + OT person-shifts from the imported schedule; "
-            "capacity is the weekly person-shift plan per role.</p>"
+            "capacity is the weekly person-shift plan per role."
         )
         fill_section = (
             _html_section_bar("DAY / NIGHT &amp; ROLE FILL", navy)
-            + f'<tr><td style="padding:12px 16px;">{dn_table}'
+            + f'<tr><td style="padding:12px 16px;">{dn_table}{dn_note}'
             f'<div style="height:12px;"></div>{role_table}{fill_note}</td></tr>'
         )
     else:
         fill_section = (
             _html_section_bar("DAY / NIGHT FILL", navy)
-            + f'<tr><td style="padding:12px 16px;">{dn_table}</td></tr>'
+            + f'<tr><td style="padding:12px 16px;">{dn_table}{dn_note}</td></tr>'
         )
 
     trend_section = ""
@@ -997,12 +1037,16 @@ def build_html(ctx: WeeklyReportContext, output_path: str) -> str:
             f"</td></tr>"
         )
 
+    coverage_chart = rh.chart_img(
+        _fig_to_png_base64(_build_base_coverage_fig(ctx)), "Coverage by base"
+    )
+
     html = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Weekly Staffing Report — {ctx.week_of}</title>
+<title>Weekly Staffing Report: {ctx.week_of}</title>
 </head>
 <body style="margin:0;padding:0;background:#f4f4f4;font-family:Arial,Helvetica,sans-serif;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f4;">
@@ -1011,53 +1055,38 @@ def build_html(ctx: WeeklyReportContext, output_path: str) -> str:
 
 {banner}
 
+{_html_section_bar("SUMMARY", navy)}
+<tr><td style="padding:12px 16px;">{rh.summary_list(_summary_lines(ctx))}</td></tr>
+
 {_html_section_bar("KEY PERFORMANCE INDICATORS", navy)}
 <tr><td style="padding:12px 16px;">
-{kpi_strip}
+{kpi_html}
 </td></tr>
-
-{fill_section}
 
 {trend_section}
-
-{_html_section_bar(f"EXCEPTION BREAKDOWN THIS WEEK ({grid_label})", navy)}
-<tr><td style="padding:12px 16px;">
-<img src="data:image/png;base64,{exc_chart_b64}" alt="Exception breakdown" style="width:100%;max-width:568px;height:auto;display:block;margin-bottom:12px;" />
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:12px;border-collapse:collapse;">
-<tr style="background:{lgray};">
-<th align="left" style="padding:6px 8px;border:1px solid {mgray};">Type</th>
-<th align="right" style="padding:6px 4px;border:1px solid {mgray};">Count</th>
-<th align="right" style="padding:6px 4px;border:1px solid {mgray};">%</th>
-<th align="left" style="padding:6px 8px;border:1px solid {mgray};">Share</th>
-</tr>
-{exc_rows}
-<tr style="background:{mgray};font-weight:bold;">
-<td style="padding:6px 8px;border:1px solid {mgray};">Total</td>
-<td align="right" style="padding:6px 4px;border:1px solid {mgray};">{total}</td>
-<td align="right" style="padding:6px 4px;border:1px solid {mgray};">{"100%" if total else EM}</td>
-<td style="border:1px solid {mgray};"></td>
-</tr>
-</table>
-<p style="font-size:11px;color:#555;margin:10px 0 0;">Top drivers: {top2_note or "n/a"}.</p>
-</td></tr>
-
-{_html_section_bar("OVERTIME BY ROLE", navy)}
-<tr><td style="padding:12px 16px;">{ot_table}
-<p style="font-size:11px;color:#555;margin:10px 0 0;">OT shift counts by RN, Paramedic, and EMT (day / night).</p>
-</td></tr>
-
-{_html_section_bar("SCHEDULE EXCEPTIONS BY ROLE", navy)}
-<tr><td style="padding:12px 16px;">{exc_role_section}
-</td></tr>
 
 {_html_section_bar("DAILY DETAIL", navy)}
 <tr><td style="padding:12px 16px;">{daily_section}
 </td></tr>
 
 {_html_section_bar("COVERAGE BY BASE", navy)}
-<tr><td style="padding:12px 16px;">{rh.chart_img(_fig_to_png_base64(_build_base_coverage_fig(ctx)), "Coverage by base")}
+<tr><td style="padding:12px 16px;">{coverage_chart}
 <div style="height:12px;"></div>{base_table}</td></tr>
 {rh.reasons_block(ctx.reasons)}
+
+{fill_section}
+
+{_html_section_bar("OVERTIME BY ROLE", navy)}
+<tr><td style="padding:12px 16px;">{ot_table}
+{rh.note("OT shift counts by RN, Paramedic, and EMT (day / night).")}
+</td></tr>
+
+{_html_section_bar(f"EXCEPTIONS THIS WEEK ({grid_label})", navy)}
+<tr><td style="padding:12px 16px;">
+{rh.exception_mix_table(ctx.leave_breakdown, top2)}
+{rh.note(f"Top drivers: {top2_note or 'n/a'}.")}
+<div style="height:12px;"></div>{exc_role_section}
+</td></tr>
 
 <tr><td style="padding:16px 24px;font-size:11px;color:#666;border-top:1px solid {mgray};">
 Boston MedFlight &middot; Clinical Operations &middot; Confidential

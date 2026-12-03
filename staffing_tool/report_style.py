@@ -424,7 +424,7 @@ class NumberedCanvas(canvas.Canvas):
 def make_page_callbacks(footer_short_title, running_header_title):
     """
     footer_short_title: e.g. 'Weekly Staffing'
-    running_header_title: e.g. 'Weekly Staffing Report — Week of June 9, 2026'
+    running_header_title: e.g. 'Weekly Staffing Report: Week of June 9, 2026'
     """
 
     def _footer_text(page_num, page_count):
@@ -477,7 +477,7 @@ def make_page_callbacks(footer_short_title, running_header_title):
 # tests/test_report_shared_helpers.py pins the rendered result.
 # ---------------------------------------------------------------------
 
-EM_DASH = "—"
+EM_DASH = "n/a"
 
 
 def pct(value: float) -> str:
