@@ -46,6 +46,10 @@ python scripts/backfill_schedules.py --dry-run
 # now flag differently, without the writes --upgrade-detail makes
 python scripts/audit_schedule_imports.py --dir archive --dir uploads
 
+# Name-free export of the tables a leadership dashboard reads (read-only open of
+# the database; drops person_display, raw_value, notes, staff ids); writes a zip to output/
+python scripts/export_dashboard_data.py --db archive/staffing_latest.db
+
 # Run the Django dashboard
 cd bmf_staffing && python manage.py runserver
 ```
