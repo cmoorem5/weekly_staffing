@@ -162,6 +162,7 @@ def kpi_strip(
     """
     statuses = statuses or {}
     cells = ""
+    width = f' width="{100 // len(kpis)}%"' if kpis else ""
     for kpi in kpis:
         label, value = kpi[0], kpi[1]
         sub = kpi[2] if len(kpi) > 2 else ""
@@ -177,7 +178,7 @@ def kpi_strip(
         )
         top = f"border-top:4px solid {status[1]};" if status else ""
         cells += (
-            f'<td style="padding:8px 4px;text-align:center;border:1px solid {MGRAY};{top}">'
+            f'<td{width} style="padding:8px 4px;text-align:center;border:1px solid {MGRAY};{top}">'
             f'<div style="font-size:18px;font-weight:bold;color:{NAVY};">{value}</div>'
             f'<div style="font-size:11px;color:#333;">{label}</div>'
             f"{sub_html}{status_html}</td>"

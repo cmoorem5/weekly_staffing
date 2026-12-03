@@ -51,8 +51,8 @@ class ReasonRowTests(unittest.TestCase):
         rows = reason_table_rows(find_shortfalls(roles, [DAY]))
         by_label = {r[0]: r[1:] for r in rows}
         self.assertEqual(by_label["Short vehicle-days"], ["1", "1"])
-        self.assertEqual(by_label["Short a pilot"], ["1", "—"])
-        self.assertEqual(by_label["Short an EMT"], ["—", "1"])
+        self.assertEqual(by_label["Short a pilot"], ["1", "n/a"])
+        self.assertEqual(by_label["Short an EMT"], ["n/a", "1"])
         self.assertEqual(by_label["Short a nurse"], ["0", "1"])
 
     def test_rows_never_carry_corrected_by_hand_wording(self):

@@ -7,9 +7,12 @@ from pathlib import Path
 
 from staffing_tool import report_html as rh
 from staffing_tool.db import init_db, session_scope
+from staffing_tool.leadership_dashboard import summarize_weeks
 from staffing_tool.metrics import ROLE_FILL_LABELS, compute_role_fill
 from staffing_tool.models import WeeklyPersonShift, WeeklyStaffing
 from staffing_tool.monthly_html_report import (
+    _summary,
+    _week_rows,
     export_monthly_report_html,
     load_monthly_report_data,
 )
@@ -76,6 +79,49 @@ class HtmlReportExportTests(TempDbTestCase):
         self.assertIn("KEY PERFORMANCE INDICATORS", html)
         self.assertIn("data:image/png;base64,", html)  # embedded charts
         self.assertIn("pts</span>", html)  # prior-period delta rendered
+
+    def test_monthly_html_leads_with_summary_and_has_no_em_dash(self):
+        path = export_monthly_report_html(
+            self.db_path, "2025-12-01", "2025-12-31", self.out_dir
+        )
+        html = Path(path).read_text(encoding="utf-8")
+        self.assertLess(html.index("SUMMARY"), html.index("KEY PERFORMANCE"))
+        self.assertIn("WEEK BY WEEK", html)
+        # The exception chart repeated the table beneath it, so only the table stays.
+        self.assertNotIn('alt="Exception breakdown"', html)
+        self.assertNotIn("\u2014", html)  # no em dashes in report text
+
+    def test_monthly_week_rows_add_day_by_day_and_period_row(self):
+        data = load_monthly_report_data(self.db_path, "2025-12-01", "2025-12-31")
+        data.vehicle = {
+            "weeks": {
+                data.week_starts[0]: {"plan": 84, "ins": 80, "extra": 2},
+            },
+            "plan": 84,
+            "ins": 80,
+            "extra": 2,
+            "n_weeks": 1,
+        }
+        rows = _week_rows(data)
+        self.assertEqual(rows[0][2], "95.2% (+2 extra)")
+        self.assertEqual(rows[1][2], "n/a")  # week without schedule detail
+        self.assertEqual(rows[-1][0], "Period")
+        self.assertEqual(rows[-1][2], "95.2%")
+        summary = " ".join(_summary(data))
+        self.assertIn("80 of 84 planned vehicle shifts", summary)
+        self.assertIn("1 of 2 weeks have saved schedule detail", summary)
+
+    def test_summarize_weeks_keeps_only_requested_weeks(self):
+        payload = {
+            "weeks": [
+                {"w": "2026-10-04", "plan": 84, "ins": 75, "extra": 1},
+                {"w": "2026-10-11", "plan": 84, "ins": 82, "extra": 3},
+            ]
+        }
+        out = summarize_weeks(payload, ["2026-10-11", "2026-10-18"])
+        self.assertEqual((out["plan"], out["ins"], out["extra"]), (84, 82, 3))
+        self.assertEqual(out["n_weeks"], 1)
+        self.assertIsNone(summarize_weeks(payload, ["2026-11-01"]))
 
     def test_monthly_pdf_export(self):
         path = export_monthly_report_pdf(

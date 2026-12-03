@@ -188,6 +188,16 @@ Shared display/staffing constants live in `staffing_tool/metrics.py` — `BASE_D
 
 The BMF logo is resolved in one place — `staffing_tool/paths.resolve_logo_path()` (`assets/bmf_coastal_logo.png`, overridable with the `WEEKLY_STAFFING_LOGO` env var). The Excel, HTML, and PDF builders all go through it; don't re-derive the path. `report_style.title_banner()` (weekly + quarterly PDF covers) embeds it as a scaled `reportlab` `Image` next to the title text via `report_style._logo_image()`; the banner degrades gracefully to text-only when the asset is missing.
 
+### Monthly report (leadership email)
+
+`monthly_html_report.py` is the leadership report that gets pasted into Outlook. Order: summary, KPIs (two rows of tiles so labels stay on one line), weekly trend, week by week, coverage by base, why coverage fell short, fill rate by role, overtime, exceptions. Things that are deliberate:
+
+- **One exception view.** The table with share bars stays; the bar chart that repeated it is gone from this report. Don't add it back.
+- **Two staffing numbers, labeled.** `Staffing Rate` is the weekly report figure (capped at 100% a week, includes corrections entered after import). The "In service, day by day" column and the last summary line come from `leadership_dashboard.load_dashboard_data` / `summarize_weeks`: every day counted on its own against 12 vehicle shifts a day, extras above plan shown, no credit across days. They differ on purpose and the note under the weekly table says so. The day-by-day figures exist only from `CURRENT_DEFINITIONS_FROM_WEEK`; weeks without schedule rows show `n/a`, and the line and column are left off when no week has any.
+- **Rotor wing availability is over the net plan.** `rw_planned` from `compute_week_metrics` (base total minus `rw_planned_removed`) is summed per base, so an aircraft out of service is never a gap (Mansfield read 59.2% before this). `quarterly_pdf_report.py` still builds its base table from the gross total (`cfg.rw_total_unit_days * n`) and has the same problem.
+- **No em dashes in report text.** Empty cells say `n/a` here and in `shortfall.reason_table_rows`. The weekly and quarterly reports still use the `EM` placeholder in other tables.
+- A missing week inside the window (no row between two stored weeks) is named in the note under the weekly table.
+
 ### HTML/email report constraints
 
 The weekly, monthly, and quarterly HTML exports exist to be **copied and pasted into Outlook**, which re-renders them through Word's HTML engine. That engine is far more limited than a browser, so:

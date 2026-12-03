@@ -148,6 +148,25 @@ def compute_day(day: date, roles_map, outages) -> dict:
     }
 
 
+def summarize_weeks(payload: dict, week_starts: list[str]) -> dict | None:
+    """Day-by-day totals for the given weeks, or None when none has schedule detail.
+
+    ``weeks`` maps each week with detail to its plan, in-service, extra and
+    added-after-import counts, so a report can show them beside its own rows.
+    """
+    wanted = set(week_starts)
+    rows = [w for w in payload["weeks"] if w["w"] in wanted]
+    if not rows:
+        return None
+    return {
+        "weeks": {w["w"]: w for w in rows},
+        "plan": sum(w["plan"] for w in rows),
+        "ins": sum(w["ins"] for w in rows),
+        "extra": sum(w["extra"] for w in rows),
+        "n_weeks": len(rows),
+    }
+
+
 def _week_days(week_start: str) -> list[date]:
     start = date.fromisoformat(week_start)
     return [start + timedelta(days=i) for i in range(7)]
