@@ -18,7 +18,7 @@ def _pdf_exports():
     return export_weekly_staffing_html, export_weekly_staffing_pdf, list_week_starts
 
 
-def _serve_weekly_export(week_start: str, fmt: str) -> FileResponse:
+def _serve_weekly_export(week_start: str, fmt: str, notes: str = "") -> FileResponse:
     export_html, export_pdf, list_week_starts = _pdf_exports()
     weeks = list_week_starts(DB_PATH)
     if week_start not in weeks:
@@ -26,7 +26,7 @@ def _serve_weekly_export(week_start: str, fmt: str) -> FileResponse:
 
     output_dir = _resolve_output_dir()
     if fmt == "html":
-        path = export_html(DB_PATH, week_start, output_dir)
+        path = export_html(DB_PATH, week_start, output_dir, notes)
         content_type = "text/html; charset=utf-8"
     else:
         path = export_pdf(DB_PATH, week_start, output_dir)
@@ -90,7 +90,9 @@ def weekly_staffing_report(request):
             return redirect("weekly_staffing_report")
 
         try:
-            return _serve_weekly_export(week_start, fmt)
+            return _serve_weekly_export(
+                week_start, fmt, request.POST.get("notes") or ""
+            )
         except ValueError as exc:
             messages.error(request, str(exc))
         except Http404:

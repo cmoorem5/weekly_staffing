@@ -42,6 +42,11 @@
       <label class="form-check-label" for="fmt_xlsx">Excel workbook</label>
     </div>
   </div>
+  <div class="mb-3">
+    <label class="form-label" for="id_notes">Notes (optional)</label>
+    <textarea name="notes" id="id_notes" class="form-control" rows="3" maxlength="2400" placeholder="One line per note"></textarea>
+    <div class="form-text">Added as bullets at the end of the summary. Summary report (HTML) only.</div>
+  </div>
   <button type="submit" class="btn btn-primary">Download</button>
   <a href="{% url 'reports_index' %}" class="btn btn-outline-secondary">Back to reports</a>
 </form>

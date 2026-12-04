@@ -311,3 +311,15 @@ class HtmlReportExportTests(TempDbTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NotesTests(unittest.TestCase):
+    def test_clean_notes_escapes_and_caps(self):
+        from staffing_tool.report_html import NOTES_MAX_LINES, clean_notes
+
+        out = clean_notes("- Mansfield OOS 11/4-TBD\n\n  <b>x</b> & y \n\u2022 third")
+        self.assertEqual(
+            out, ["Mansfield OOS 11/4-TBD", "&lt;b&gt;x&lt;/b&gt; &amp; y", "third"]
+        )
+        self.assertEqual(clean_notes(None), [])
+        self.assertEqual(len(clean_notes("\n".join(["n"] * 20))), NOTES_MAX_LINES)

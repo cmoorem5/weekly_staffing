@@ -11,6 +11,7 @@ render identically in browsers, Outlook, and when pasted into email.
 from __future__ import annotations
 
 import base64
+import html
 import io
 from functools import lru_cache
 
@@ -281,6 +282,20 @@ def summary_list(lines: list[str]) -> str:
     """Bulleted summary lines; plain <ul> renders in Outlook's Word engine."""
     items = "".join(f'<li style="margin:0 0 4px;">{line}</li>' for line in lines)
     return f'<ul style="margin:0;padding-left:18px;font-size:13px;color:#222;">{items}</ul>'
+
+
+NOTES_MAX_LINES = 8
+NOTES_MAX_CHARS = 300
+
+
+def clean_notes(text: str | None) -> list[str]:
+    """Typed notes as escaped bullet lines: one per non-blank line, capped."""
+    lines = []
+    for raw in (text or "").splitlines():
+        line = raw.strip().lstrip("-\u2022*").strip()
+        if line:
+            lines.append(html.escape(line[:NOTES_MAX_CHARS]))
+    return lines[:NOTES_MAX_LINES]
 
 
 def note(text: str) -> str:

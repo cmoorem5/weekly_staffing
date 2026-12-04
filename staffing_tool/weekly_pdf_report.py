@@ -908,7 +908,7 @@ def _summary_lines(ctx: WeeklyReportContext) -> list[str]:
     return lines
 
 
-def build_html(ctx: WeeklyReportContext, output_path: str) -> str:
+def build_html(ctx: WeeklyReportContext, output_path: str, notes: str = "") -> str:
     top2 = _leave_top2(ctx)
     navy, lgray, mgray = "#052C47", "#E6E6E6", "#CBC7D1"
 
@@ -1063,7 +1063,7 @@ def build_html(ctx: WeeklyReportContext, output_path: str) -> str:
 {banner}
 
 {_html_section_bar("SUMMARY", navy)}
-<tr><td style="padding:12px 16px;">{rh.summary_list(_summary_lines(ctx))}</td></tr>
+<tr><td style="padding:12px 16px;">{rh.summary_list(_summary_lines(ctx) + rh.clean_notes(notes))}</td></tr>
 
 {_html_section_bar("KEY PERFORMANCE INDICATORS", navy)}
 <tr><td style="padding:12px 16px;">
@@ -1119,10 +1119,12 @@ def export_weekly_staffing_pdf(db_path: str, week_start: str, output_dir: str) -
     return build_pdf(ctx, pdf_path)
 
 
-def export_weekly_staffing_html(db_path: str, week_start: str, output_dir: str) -> str:
+def export_weekly_staffing_html(
+    db_path: str, week_start: str, output_dir: str, notes: str = ""
+) -> str:
     ctx = load_week_report_data(db_path, week_start)
     _, html_path = _output_paths(output_dir, week_start)
-    return build_html(ctx, html_path)
+    return build_html(ctx, html_path, notes)
 
 
 def export_weekly_staffing_both(

@@ -393,7 +393,9 @@ def _week_rows(data: MonthlyReportData) -> list[list[str]]:
     return rows
 
 
-def build_monthly_html(data: MonthlyReportData, output_path: str) -> str:
+def build_monthly_html(
+    data: MonthlyReportData, output_path: str, notes: str = ""
+) -> str:
     # Chart builders are shared with the quarterly report; they only read
     # .weekly_trend / .leave_breakdown, so a namespace stand-in works.
     from staffing_tool.quarterly_pdf_report import (
@@ -410,7 +412,7 @@ def build_monthly_html(data: MonthlyReportData, output_path: str) -> str:
     top2 = {code for code, count in counts[:2] if count > 0}
 
     body = rh.section_bar("SUMMARY")
-    body += rh.body_cell(rh.summary_list(_summary(data)))
+    body += rh.body_cell(rh.summary_list(_summary(data) + rh.clean_notes(notes)))
 
     # Two rows keep the tile labels on one line: coverage first, then the mix.
     tiles = {k[0]: k for k in _headline_kpis(data)}
@@ -540,6 +542,7 @@ def export_monthly_report_html(
     date_start: str,
     date_end: str,
     output_dir: str,
+    notes: str = "",
 ) -> str:
     data = load_monthly_report_data(db_path, date_start, date_end)
     os.makedirs(output_dir, exist_ok=True)
@@ -548,4 +551,4 @@ def export_monthly_report_html(
     out_path = os.path.join(
         output_dir, f"Monthly_staffing_{safe_start}_to_{safe_end}.html"
     )
-    return build_monthly_html(data, out_path)
+    return build_monthly_html(data, out_path, notes)

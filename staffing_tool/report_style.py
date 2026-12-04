@@ -708,7 +708,9 @@ def trend_fig(
                 annotation_clip=False,
             )
 
-        ax.set_ylim(lo, hi)
+        # A little room above the top gridline so a point at the ceiling (100%)
+        # is drawn whole instead of against the panel edge.
+        ax.set_ylim(lo, hi + 0.06 * (hi - lo))
         ax.set_xlim(-0.5, max(len(x) - 0.5, 0.5) + 0.6)
         name = titles.get(idx, title)
         ax.set_title(
