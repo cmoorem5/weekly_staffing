@@ -121,6 +121,9 @@ class PageTests(unittest.TestCase):
         self.assertIn('<details id="daily-wrap">', page)  # daily table collapsed
         self.assertIn("halo", page)  # labels readable over the plan line
         self.assertIn("Days with every day vehicle in service", page)
+        self.assertIn(
+            "Targets are for day and night combined", page
+        )  # no status on one shift
 
 
 class LoaderAndCliTests(TempDbTestCase):

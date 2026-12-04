@@ -92,7 +92,7 @@ footer { font-size: 12px; color: var(--muted); padding: 6px 2px 20px; }
     <span><i class="dash"></i>Plan (100%)</span>
   </div>
   <div id="chart"></div>
-  <p class="note">System-wide, all bases, day and night. The table under the chart gives the same figures.</p>
+  <p class="note" id="chart-note"></p>
 </section>
 
 <section class="card">
@@ -136,6 +136,8 @@ function shifts() { return state.shift === "All" ? ["D", "N"] : [state.shift]; }
 function rangeDays() { return DATA.days.filter((d) => d.d >= state.from && d.d <= state.to); }
 function sx(d, s) { return d.x[s === "D" ? 0 : 1]; }
 function status(metric, value) {
+  // Targets are for day and night combined, so they are not applied to one shift.
+  if (state.shift !== "All") return null;
   const t = DATA.thresholds[metric];
   if (!t || t.green == null) return null;
   if (value >= t.green) return ["On target", "ok"];
@@ -173,11 +175,12 @@ function renderKpis(days) {
     }
     if (d.N[0] > 0) { nights += 1; if (d.N[1] >= d.N[0]) nightFull += 1; }
   });
-  const scope = baseOn ? "System-wide, not filtered by base" : "";
+  const shiftNote = state.shift === "All" ? "" : (state.shift === "D" ? "Day" : "Night") + " only. Targets are for day and night combined, so no status is shown.";
+  const scope = [baseOn ? "System-wide, not filtered by base" : "", shiftNote].filter(Boolean).join(" ");
   const sysPct = sys.plan ? sys.ins / sys.plan : 0, rwPct = rw.plan ? rw.ins / rw.plan : 0, grPct = gr.plan ? gr.ins / gr.plan : 0;
   const html = [
     tile("Vehicle shifts in service", pc(sysPct), nf(sys.ins) + " of " + nf(sys.plan) + " planned" + (sys.extra ? ", including " + nf(sys.extra) + " extra above the daily plan" : ""), status("Staffing Rate", sysPct), scope),
-    tile("Rotor wing in service", pc(rwPct), nf(rw.ins) + " of " + nf(rw.plan) + " planned" + (baseOn ? " (" + esc(state.base) + ")" : ""), baseOn ? null : status("System RW Coverage %", rwPct), ""),
+    tile("Rotor wing in service", pc(rwPct), nf(rw.ins) + " of " + nf(rw.plan) + " planned" + (baseOn ? " (" + esc(state.base) + ")" : ""), baseOn ? null : status("System RW Coverage %", rwPct), shiftNote),
     tile("Ground in service", pc(grPct), nf(gr.ins) + " of " + nf(gr.plan) + " planned (3 day, 1 night a day)" + (gr.extra ? ", including " + nf(gr.extra) + " extra" : ""), status("System GR Coverage %", grPct), scope || "Ground is counted for the whole system"),
     state.shift === "N" ? "" : tile("Days with every day vehicle in service", nf(dayAt) + " of " + nf(dayDays), nf(dayOne) + " days one day vehicle short, " + nf(dayTwo) + " days two or more short", null, scope),
     state.shift === "D" ? "" : tile("Nights with every night vehicle in service", nf(nightFull) + " of " + nf(nights), "nights with all planned night vehicles in service", null, scope),
@@ -190,7 +193,8 @@ function weekRows(days) {
   const byWeek = {};
   days.forEach((d) => {
     const r = byWeek[d.w] || (byWeek[d.w] = { w: d.w, plan: 0, ins: 0, extra: 0, days: 0 });
-    r.plan += d.D[0] + d.N[0]; r.ins += d.D[1] + d.N[1]; r.extra += d.x[0] + d.x[1]; r.days += 1;
+    shifts().forEach((sh) => { r.plan += d[sh][0]; r.ins += d[sh][1]; r.extra += sx(d, sh); });
+    r.days += 1;
   });
   const added = {}; DATA.weeks.forEach((w) => { added[w.w] = w.added; });
   return Object.values(byWeek).sort((a, b) => a.w.localeCompare(b.w)).map((r) => Object.assign(r, { added: added[r.w] || 0 }));
@@ -198,6 +202,7 @@ function weekRows(days) {
 
 function renderChart(days) {
   const rows = weekRows(days);
+  $("chart-note").textContent = "System-wide, all bases, " + (state.shift === "All" ? "day and night" : state.shift === "D" ? "day shift only" : "night shift only") + ". The table under the chart gives the same figures.";
   if (!rows.length) { $("chart").innerHTML = "<p class='note'>No weeks in this date range.</p>"; return; }
   const W = 900, H = 300, L = 46, R = 12, T = 22, B = 34;
   const top = Math.max(110, Math.ceil(Math.max(...rows.map((r) => (r.ins / r.plan) * 100)) / 10) * 10 + 10);
@@ -242,9 +247,10 @@ function renderWeekly(days) {
   let tp = 0, ti = 0, te = 0, ta = 0;
   rows.forEach((r) => {
     tp += r.plan; ti += r.ins; te += r.extra; ta += r.added;
-    html += "<tr><td>" + r.w + (r.days < 7 ? " (" + r.days + " days)" : "") + '</td><td class="n">' + nf(r.plan) + '</td><td class="n">' + nf(r.ins) + '</td><td class="n">' + pc(r.ins / r.plan) + '</td><td class="n">' + nf(r.extra) + '</td><td class="n">' + nf(r.added) + "</td></tr>";
+    const added = state.shift === "All" ? nf(r.added) : "n/a";
+    html += "<tr><td>" + r.w + (r.days < 7 ? " (" + r.days + " days)" : "") + '</td><td class="n">' + nf(r.plan) + '</td><td class="n">' + nf(r.ins) + '</td><td class="n">' + pc(r.ins / r.plan) + '</td><td class="n">' + nf(r.extra) + '</td><td class="n">' + added + "</td></tr>";
   });
-  if (rows.length) html += '<tr class="total"><td>Total</td><td class="n">' + nf(tp) + '</td><td class="n">' + nf(ti) + '</td><td class="n">' + pc(ti / tp) + '</td><td class="n">' + nf(te) + '</td><td class="n">' + nf(ta) + "</td></tr>";
+  if (rows.length) html += '<tr class="total"><td>Total</td><td class="n">' + nf(tp) + '</td><td class="n">' + nf(ti) + '</td><td class="n">' + pc(ti / tp) + '</td><td class="n">' + nf(te) + '</td><td class="n">' + (state.shift === "All" ? nf(ta) : "n/a") + "</td></tr>";
   $("weekly").innerHTML = html;
 }
 
