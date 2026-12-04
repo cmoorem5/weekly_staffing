@@ -105,10 +105,17 @@ def load_training_groups(session: Session) -> dict[str, str]:
 def group_codes(
     codes: dict[str, dict[str, int]], groups: dict[str, str]
 ) -> dict[str, dict[str, int]]:
-    """Merge one week's ``{code: {role: n}}`` into group names (unmapped codes stay)."""
+    """Merge one week's ``{code: {role: n}}`` into group names.
+
+    A code with no mapping keeps its own name, unless that name matches a group
+    name in any case (PHASE V left blank beside PHV set to "Phase V"), in which
+    case it joins that group.
+    """
+    canon = {name.upper(): name for name in groups.values()}
     out: dict[str, dict[str, int]] = {}
     for code, roles in codes.items():
-        name = groups.get(code.upper(), code)
+        key = code.upper()
+        name = groups.get(key) or canon.get(key, code)
         slot = out.setdefault(name, dict.fromkeys(ROLES, 0))
         for role, n in roles.items():
             slot[role] = slot.get(role, 0) + n

@@ -129,6 +129,16 @@ class GroupHelperTests(TempDbTestCase):
         self.assertEqual(out["Audio"], {"RN": 1, "MEDIC": 2, "EMT": 0})
         self.assertEqual(out["SIM"]["RN"], 3)
 
+    def test_blank_code_joins_a_group_of_the_same_name(self):
+        out = group_codes(
+            {
+                "PHV": {"RN": 1, "MEDIC": 0, "EMT": 0},
+                "PHASE V": {"RN": 2, "MEDIC": 0, "EMT": 0},
+            },
+            {"PHV": "Phase V"},
+        )
+        self.assertEqual(out, {"Phase V": {"RN": 3, "MEDIC": 0, "EMT": 0}})
+
     def test_clean_group_name(self):
         self.assertEqual(clean_group_name("  Audio   tests "), "Audio tests")
         self.assertEqual(len(clean_group_name("x" * 100)), 64)
