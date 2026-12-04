@@ -207,6 +207,21 @@ class PersonOpsQueryTests(TempDbTestCase):
                         raw_value="AT",
                         person_display="Smith, Jane",
                     ),
+                    ShiftRecord(
+                        date=date(2026, 5, 29),
+                        base="",
+                        service_type="",
+                        day_night="D",
+                        role="RN",
+                        filled=False,
+                        overtime=False,
+                        leave_type=None,
+                        skip_reason="training",
+                        source_tab="RN & Medic",
+                        source_cell="G8",
+                        raw_value="SIM",
+                        person_display="Smith, Jane",
+                    ),
                     _staffed(person="Jones, Bob"),
                 ],
                 staff_roster_index=roster_index,
@@ -227,6 +242,16 @@ class PersonOpsQueryTests(TempDbTestCase):
         self.assertEqual(summary.ot_count, 1)
         self.assertEqual(summary.leave_total, 1)
         self.assertEqual(summary.leave_counts.get("AT"), 1)
+
+    def test_summary_lists_training_attended(self):
+        summary = load_person_ops_summary(
+            self.db_path,
+            "Smith, Jane",
+            date(2026, 5, 25),
+            date(2026, 5, 31),
+        )
+        self.assertEqual(summary.training_count, 1)
+        self.assertEqual(summary.training_events, {"SIM": ["2026-05-29"]})
 
     def test_list_distinct_persons(self):
         names = list_distinct_persons(
@@ -303,10 +328,10 @@ class PersonOpsQueryTests(TempDbTestCase):
             date(2026, 5, 25),
             date(2026, 5, 31),
         )
-        self.assertEqual(len(rows), 4)
+        self.assertEqual(len(rows), 5)
         self.assertEqual(
             {r.event_type for r in rows},
-            {"staffed", "ot", "leave"},
+            {"staffed", "ot", "leave", "training"},
         )
 
 

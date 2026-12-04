@@ -52,6 +52,9 @@ class ParseIssue:
     raw_value: str
     issue_type: str  # e.g. "unknown_unit", "unknown_leave"
     message: str
+    # Who the cell belongs to (column A/B of that row), so the review page can
+    # show a name instead of just an Excel reference. Blank when not row-based.
+    person: str = ""
 
 
 def _shift_record_persons(rec: ShiftRecord) -> tuple[str, ...]:
