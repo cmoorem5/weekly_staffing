@@ -6,6 +6,7 @@ from .daily_export import daily_export_csv, daily_export_page, daily_export_xlsx
 from .home import home
 from .import_review import import_review
 from .import_schedule import import_schedule, import_schedule_manager_export_xlsx
+from .leadership_dashboard import leadership_dashboard
 from .manager_shifts import (
     manager_requirement_save,
     manager_shifts,
@@ -67,6 +68,7 @@ __all__ = [
     "manager_shifts",
     "manager_shifts_export_csv",
     "manager_shifts_export_xlsx",
+    "leadership_dashboard",
     "monthly_report",
     "person_ops_export_csv",
     "person_ops_report",

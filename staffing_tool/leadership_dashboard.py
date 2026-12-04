@@ -16,15 +16,14 @@ an EMT (ground).
   day.
 - OT is counted once per scheduled shift (an EMT pair sharing one cell is one
   shift, not two), from the OT mark on the schedule.
-- The source database is copied to a temp folder and only the copy is opened, so
-  the live file is never opened for writing.
+- The source database is snapshotted (SQLite backup API, read-only open) into a
+  temp folder and only the copy is queried, so the live file is never written.
 
 No Django, no SQLAlchemy session: plain ``sqlite3`` on the copy.
 """
 
 from __future__ import annotations
 
-import shutil
 import sqlite3
 import tempfile
 from collections import defaultdict
@@ -182,12 +181,16 @@ def load_dashboard_data(
     snapshot_time = datetime.fromtimestamp(source.stat().st_mtime)
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / "staffing_copy.db"
-        shutil.copy2(source, copy)
+        # SQLite's backup API takes a consistent snapshot even while the app is
+        # writing, which a plain file copy does not.
+        src = sqlite3.connect(f"{source.resolve().as_uri()}?mode=ro", uri=True)
         con = sqlite3.connect(str(copy))
         try:
+            src.backup(con)
             return _load(con, from_week, snapshot_time)
         finally:
             con.close()
+            src.close()
 
 
 def _load(con: sqlite3.Connection, from_week: str, snapshot_time: datetime) -> dict:

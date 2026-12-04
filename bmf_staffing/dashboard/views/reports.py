@@ -125,6 +125,25 @@ def reports_index(request):
         },
         {
             "group": "leadership",
+            "title": "Leadership dashboard",
+            "description": (
+                "Interactive view of vehicle shifts planned and in service, counted day "
+                "by day, with date, base, and shift filters. Download it as one file to "
+                "email; it opens offline."
+            ),
+            "open_url_name": "leadership_dashboard",
+            "open_qs": "",
+            "open_new_tab": True,
+            "exports": [
+                {
+                    "label": "Download file",
+                    "url_name": "leadership_dashboard",
+                    "qs": "download=1",
+                },
+            ],
+        },
+        {
+            "group": "leadership",
             "title": "Quarterly & annual staffing report",
             "description": (
                 "Fiscal-year or fiscal-quarter PDF/HTML — KPI averages, "

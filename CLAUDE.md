@@ -60,7 +60,8 @@ python scripts/leave_cell_audit.py --edu-scan
 
 # Leadership dashboard: one self-contained HTML file (data embedded, inline SVG, no
 # network) meant to be emailed as an attachment; read-only, works on a copy of the
-# database. Build_Leadership_Dashboard.bat does the same and opens it.
+# database. Build_Leadership_Dashboard.bat does the same and opens it; the app also
+# serves it (Reports -> Leadership dashboard).
 python scripts/build_leadership_dashboard.py --open
 
 # Run the Django dashboard
@@ -225,6 +226,7 @@ Order: summary (four plain lines: staffing vs target, OT, exception count and to
 - **Only weeks from `CURRENT_DEFINITIONS_FROM_WEEK`**, and only weeks with saved schedule detail; missing and detail-less weeks are listed in the notes, never counted.
 - **Plan rules mirror `shortfall`:** an aircraft marked out of service always comes off the plan, a ground truck only when it has no crew, ground is a system target. Keep `compute_day` and `shortfall.find_shortfalls` in step.
 - **Page details that are deliberate:** value labels above the bars move clear of the dashed plan line, the daily table sits in a collapsed `<details>` (opened for print) with an "only days worth a look" checkbox, and the day and night tiles hide when the other shift is selected. Wording stays neutral (no blame) and uses no em dashes.
+- **Also served from the app:** Reports hub card and sidebar link "Leadership dashboard" (`dashboard/views/leadership_dashboard.py`, `report/leadership-dashboard/`) render the same page live from `DB_PATH` in a new tab; `?download=1` saves it as a file to email. Read-only, no new logic: it calls `load_dashboard_data` and `build_html`. `dashboard.views` re-exports the function over the module name, so tests load the module with `importlib` (`tests/test_leadership_dashboard_view.py`). The data layer snapshots the database with SQLite's backup API (read-only open) rather than copying the file, so it is safe while the app is running.
 - **Email caveat:** some mail gateways block `.html` attachments; if it does not arrive, send a zip or a link to the file in a shared folder.
 - The rendered page was checked in a real browser (Playwright) against a name-free export copy, not by the Python tests.
 

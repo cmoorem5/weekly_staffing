@@ -21,6 +21,7 @@ from .views import (
     import_schedule,
     import_schedule_manager_export_xlsx,
     kpi_thresholds_settings,
+    leadership_dashboard,
     manager_requirement_save,
     manager_roster_settings,
     manager_shifts,
@@ -130,6 +131,11 @@ urlpatterns = [
         name="export_excel",
     ),
     path("report/monthly/", monthly_report, name="monthly_report"),
+    path(
+        "report/leadership-dashboard/",
+        leadership_dashboard,
+        name="leadership_dashboard",
+    ),
     path("report/weekly/", weekly_staffing_report, name="weekly_staffing_report"),
     path(
         "report/weekly/<str:week_start>/pdf/",
