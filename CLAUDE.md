@@ -50,6 +50,10 @@ python scripts/audit_schedule_imports.py --dir archive --dir uploads
 # the database; drops person_display, raw_value, notes, staff ids); writes a zip to output/
 python scripts/export_dashboard_data.py --db archive/staffing_latest.db
 
+# List the schedule cells counted as one leave type for a week, with the exact cell
+# text and address (read-only, no names); use it to check a count against the workbook
+python scripts/leave_cell_audit.py --week 2026-11-01 --type AT
+
 # Run the Django dashboard
 cd bmf_staffing && python manage.py runserver
 ```
