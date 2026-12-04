@@ -69,10 +69,11 @@ def weekly_staffing_report(request):
 
     try:
         export_html, export_pdf, list_week_starts = _pdf_exports()
-    except ImportError:
+    except ImportError as exc:
         messages.error(
             request,
-            "PDF report dependencies missing. Run: pip install reportlab matplotlib",
+            f"PDF report dependencies missing ({exc}). Run Update_Crew_Hub.bat, "
+            "or pip install -r requirements.txt in the app's Python environment.",
         )
         return redirect("reports_index")
 
