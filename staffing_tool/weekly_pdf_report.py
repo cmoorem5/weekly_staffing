@@ -31,6 +31,7 @@ from reportlab.platypus import (
 from staffing_tool import report_html as rh
 from staffing_tool import report_style as style
 from staffing_tool.db import session_scope
+from staffing_tool.edu_days import edu_days_by_week, edu_text
 from staffing_tool.leave_grid import (
     EXCEPTION_COL_BREAKDOWN_KEYS,
     EXCEPTION_GRID_COLS,
@@ -106,6 +107,8 @@ class WeeklyReportContext:
     kpi_status: dict[str, tuple[str, str]] = field(default_factory=dict)
     # "Why coverage fell short" rows (shortfall.reason_table_rows); [] = no detail
     reasons: list[list[str]] = field(default_factory=list)
+    # EDU (paid class) days by role; None = the week has no person-level rows
+    edu_days: dict[str, int] | None = None
 
     @property
     def has_daily_detail(self) -> bool:
@@ -524,6 +527,7 @@ def load_week_report_data(db_path: str, week_start: str) -> WeeklyReportContext:
             exception_by_role=exception_by_role,
             exception_col_totals=exception_col_totals,
             trend_data=trend_data,
+            edu_days=edu_days_by_week(session, [week_start])[week_start],
             reasons=reason_table_rows(
                 net_of_hand_corrections(
                     session,
@@ -885,6 +889,9 @@ def _summary_lines(ctx: WeeklyReportContext) -> list[str]:
     lines.append(
         f"{exceptions} shift exceptions" + (f", mostly {drivers}." if drivers else ".")
     )
+
+    if ctx.edu_days is not None:
+        lines.append(f"EDU days (paid class time): {edu_text(ctx.edu_days)}.")
 
     rw_target = targets.get("System RW Coverage %")
     if rw_target is not None:

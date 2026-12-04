@@ -201,6 +201,7 @@ The BMF logo is resolved in one place — `staffing_tool/paths.resolve_logo_path
 - **Rotor wing availability is over the net plan.** `rw_planned` from `compute_week_metrics` (base total minus `rw_planned_removed`) is summed per base, so an aircraft out of service is never a gap (Mansfield read 59.2% before this). The quarterly and annual reports (`quarterly_pdf_report.load_window_report_data`) do the same.
 - **No em dashes in report text.** Empty cells say `n/a` (`report_html.EM`, `report_style.EM_DASH`, the weekly/quarterly/monthly `EM`, and `shortfall.reason_table_rows`), and titles use a colon. En dashes in date ranges stay. The Excel exports still use an em dash placeholder.
 - A missing week inside the window (no row between two stored weeks) is named in the note under the weekly table.
+- **EDU days** (`staffing_tool/edu_days.py`, shown in this report's week table, Period row and summary, and as the last summary line of the weekly report): paid class time, counted as people-days by role from `WeeklyPersonShift.raw_value` (`is_education_value`), not from the stored event type, so weeks imported before EDU became training (still stored as AT leave) count correctly. Managers excluded; a week with no person rows shows `n/a`, never 0.
 
 ### Weekly report (operational email)
 

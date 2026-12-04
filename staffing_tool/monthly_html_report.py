@@ -21,6 +21,7 @@ from typing import Any, cast
 from staffing_tool import report_html as rh
 from staffing_tool import report_style as style
 from staffing_tool.db import session_scope
+from staffing_tool.edu_days import edu_days_by_week
 from staffing_tool.leadership_dashboard import load_dashboard_data, summarize_weeks
 from staffing_tool.leave_grid import EXCEPTION_GRID_COLS
 from staffing_tool.metrics import (
@@ -81,6 +82,8 @@ class MonthlyReportData:
     # Day-by-day vehicle shifts (leadership_dashboard.summarize_weeks); None when
     # no week in the window has saved schedule detail
     vehicle: dict | None = None
+    # EDU (paid class) days by role per week; None = week has no person detail
+    edu_days: dict[str, dict[str, int] | None] = field(default_factory=dict)
 
 
 def _vehicle_summary(db_path: str, week_starts: list[str]) -> dict | None:
@@ -254,6 +257,7 @@ def load_monthly_report_data(
                 session, [str(row.week_start) for row in week_rows]
             ),
             week_starts=[str(row.week_start) for row in week_rows],
+            edu_days=edu_days_by_week(session, [str(r.week_start) for r in week_rows]),
             vehicle=_vehicle_summary(db_path, [str(r.week_start) for r in week_rows]),
             trend_targets=load_trend_targets(session),
             kpi_status=kpi_tile_statuses(
@@ -325,6 +329,18 @@ def _summary(data: MonthlyReportData) -> list[str]:
             f"Counted day by day, {v['ins']} of {v['plan']} planned vehicle shifts "
             f"were in service ({_pct(v['ins'] / v['plan'])}){extra}{partial}."
         )
+    edu = [c for c in data.edu_days.values() if c is not None]
+    if edu:
+        total = sum(sum(c.values()) for c in edu)
+        partial = (
+            f" ({len(edu)} of {data.weeks_count} weeks have schedule detail)"
+            if len(edu) < data.weeks_count
+            else ""
+        )
+        lines.append(
+            f"{total} EDU days (paid class time), {total / len(edu):.1f} a week"
+            f"{partial}."
+        )
     return lines
 
 
@@ -353,10 +369,16 @@ def _week_rows(data: MonthlyReportData) -> list[list[str]]:
             day = _pct(w["ins"] / w["plan"])
             if w["extra"]:
                 day += f" (+{w['extra']} extra)"
-        rows.append([label, staffing, day, ot, exc, vac])
+        edu = data.edu_days.get(ws)
+        rows.append(
+            [label, staffing, day, ot, exc, vac, str(sum(edu.values())) if edu else EM]
+            if edu is not None
+            else [label, staffing, day, ot, exc, vac, EM]
+        )
     r = data.rollups
     total_day = _pct(v["ins"] / v["plan"]) if v and v["plan"] else EM
     vacancies = sum(int(row[4]) for row in data.weekly_detail)
+    known = [c for c in data.edu_days.values() if c is not None]
     rows.append(
         [
             "Period",
@@ -365,6 +387,7 @@ def _week_rows(data: MonthlyReportData) -> list[list[str]]:
             _pct(r.avg_ot_dependency),
             _pct(r.avg_leave_exposure),
             str(vacancies),
+            str(sum(sum(c.values()) for c in known)) if known else EM,
         ]
     )
     return rows
@@ -420,10 +443,10 @@ def build_monthly_html(data: MonthlyReportData, output_path: str) -> str:
     gaps = _missing_weeks(data)
     week_note = (
         "Staffing Rate is the weekly report figure, capped at 100% for each week and "
-        "including corrections entered after the schedule import. In service, day "
-        "by day counts each day on its own against the plan of 12 vehicle shifts a "
-        "day, so an extra vehicle on one day does not offset an open vehicle on "
-        "another."
+        "including corrections entered after the schedule import. Day by day "
+        "counts the vehicle shifts in service, each day on its own against the plan "
+        "of 12 a day, so an extra vehicle on one day does not offset an open vehicle "
+        "on another. EDU days are paid class time (RN, Medic and EMT days)."
         if data.vehicle
         else "Staffing Rate is the weekly report figure."
     )
@@ -437,13 +460,14 @@ def build_monthly_html(data: MonthlyReportData, output_path: str) -> str:
             [
                 "Week",
                 "Staffing Rate",
-                "In service, day by day",
+                "Day by day",
                 "OT Dependency",
                 "Exception %",
                 "Vacancies",
+                "EDU days",
             ],
             _week_rows(data),
-            right_cols={1, 2, 3, 4, 5},
+            right_cols={1, 2, 3, 4, 5, 6},
             total_row=True,
         )
         + rh.note(week_note)
