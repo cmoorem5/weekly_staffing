@@ -54,6 +54,10 @@ python scripts/export_dashboard_data.py --db archive/staffing_latest.db
 # text and address (read-only, no names); use it to check a count against the workbook
 python scripts/leave_cell_audit.py --week 2026-11-01 --type AT
 
+# List every week where EDU cells are still stored as leave (imported before EDU became
+# training, so they sit in AT until the week is re-imported); read-only
+python scripts/leave_cell_audit.py --edu-scan
+
 # Run the Django dashboard
 cd bmf_staffing && python manage.py runserver
 ```
