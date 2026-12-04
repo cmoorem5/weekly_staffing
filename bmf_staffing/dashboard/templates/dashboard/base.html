@@ -123,6 +123,11 @@
       background: var(--bmf-blue);
       font-weight: 600;
     }
+    .bmf-side-sub > summary { cursor: pointer; list-style: none; }
+    .bmf-side-sub > summary::-webkit-details-marker { display: none; }
+    .bmf-side-sub > summary::after { content: "+"; opacity: 0.7; }
+    .bmf-side-sub[open] > summary::after { content: "\2212"; }
+    .bmf-side-child { padding-left: 1.4rem; font-size: 0.84rem; }
     .bmf-side-badge {
       background: var(--bmf-red);
       color: #fff;
@@ -538,20 +543,32 @@
         <a class="bmf-side-link{% if url_name == 'report_list' %} active{% endif %}" href="{% url 'crew_hub:report_list' %}">Past reports</a>
 
         <div class="bmf-side-group">Reports &amp; KPIs</div>
-        <a class="bmf-side-link{% if url_name == 'home' %} active{% endif %}" href="{% url 'home' %}">KPI overview</a>
-        <a class="bmf-side-link{% if url_name == 'staffing_dashboard' %} active{% endif %}" href="{% url 'staffing_dashboard' %}">Staffing dashboard</a>
-        <a class="bmf-side-link{% if url_name == 'coverage_heatmap' %} active{% endif %}" href="{% url 'coverage_heatmap' %}">Coverage heatmap</a>
-        <a class="bmf-side-link{% if url_name == 'weekly_staffing_report' %} active{% endif %}" href="{% url 'weekly_staffing_report' %}">Weekly report</a>
-        <a class="bmf-side-link{% if url_name == 'monthly_report' %} active{% endif %}" href="{% url 'monthly_report' %}">Monthly Staffing Report</a>
-        <a class="bmf-side-link{% if url_name == 'leadership_dashboard' %} active{% endif %}" href="{% url 'leadership_dashboard' %}">Leadership dashboard</a>
-        <a class="bmf-side-link{% if url_name == 'quarterly_staffing_report' %} active{% endif %}" href="{% url 'quarterly_staffing_report' %}">Quarterly report</a>
-        <a class="bmf-side-link{% if url_name == 'hours_report' %} active{% endif %}" href="{% url 'crew_hub:hours_report' %}">Hours / payroll</a>
-        <a class="bmf-side-link{% if url_name == 'manager_shifts' %} active{% endif %}" href="{% url 'manager_shifts' %}">Manager shifts</a>
-        <a class="bmf-side-link{% if url_name == 'person_ops_report' %} active{% endif %}" href="{% url 'person_ops_report' %}">Staff ops</a>
-        <a class="bmf-side-link{% if url_name == 'shift_mix_report' %} active{% endif %}" href="{% url 'shift_mix_report' %}">Shift mix</a>
-        <a class="bmf-side-link{% if url_name == 'daily_export' %} active{% endif %}" href="{% url 'daily_export' %}">Daily export</a>
-        <a class="bmf-side-link{% if url_name == 'staff_exceptions_report' %} active{% endif %}" href="{% url 'staff_exceptions_report' %}">Staff exceptions</a>
-        <a class="bmf-side-link{% if url_name == 'training_summary_report' %} active{% endif %}" href="{% url 'training_summary_report' %}">Training summary</a>
+        <details class="bmf-side-sub"{% if url_name == 'leadership_dashboard' or url_name == 'home' or url_name == 'staffing_dashboard' or url_name == 'coverage_heatmap' %} open{% endif %}>
+          <summary class="bmf-side-link">Dashboards</summary>
+          <a class="bmf-side-link bmf-side-child{% if url_name == 'leadership_dashboard' %} active{% endif %}" href="{% url 'leadership_dashboard' %}">Leadership dashboard</a>
+          <a class="bmf-side-link bmf-side-child{% if url_name == 'home' %} active{% endif %}" href="{% url 'home' %}">KPI overview</a>
+          <a class="bmf-side-link bmf-side-child{% if url_name == 'staffing_dashboard' %} active{% endif %}" href="{% url 'staffing_dashboard' %}">Staffing dashboard</a>
+          <a class="bmf-side-link bmf-side-child{% if url_name == 'coverage_heatmap' %} active{% endif %}" href="{% url 'coverage_heatmap' %}">Coverage heatmap</a>
+        </details>
+        <details class="bmf-side-sub"{% if url_name == 'weekly_staffing_report' or url_name == 'monthly_report' or url_name == 'quarterly_staffing_report' %} open{% endif %}>
+          <summary class="bmf-side-link">Email reports</summary>
+          <a class="bmf-side-link bmf-side-child{% if url_name == 'weekly_staffing_report' %} active{% endif %}" href="{% url 'weekly_staffing_report' %}">Weekly</a>
+          <a class="bmf-side-link bmf-side-child{% if url_name == 'monthly_report' %} active{% endif %}" href="{% url 'monthly_report' %}">Monthly</a>
+          <a class="bmf-side-link bmf-side-child{% if url_name == 'quarterly_staffing_report' %} active{% endif %}" href="{% url 'quarterly_staffing_report' %}">Quarterly and annual</a>
+        </details>
+        <details class="bmf-side-sub"{% if url_name == 'manager_shifts' or url_name == 'person_ops_report' or url_name == 'shift_mix_report' or url_name == 'staff_exceptions_report' or url_name == 'training_summary_report' %} open{% endif %}>
+          <summary class="bmf-side-link">People</summary>
+          <a class="bmf-side-link bmf-side-child{% if url_name == 'manager_shifts' %} active{% endif %}" href="{% url 'manager_shifts' %}">Manager shifts</a>
+          <a class="bmf-side-link bmf-side-child{% if url_name == 'person_ops_report' %} active{% endif %}" href="{% url 'person_ops_report' %}">Staff ops</a>
+          <a class="bmf-side-link bmf-side-child{% if url_name == 'shift_mix_report' %} active{% endif %}" href="{% url 'shift_mix_report' %}">Shift mix</a>
+          <a class="bmf-side-link bmf-side-child{% if url_name == 'staff_exceptions_report' %} active{% endif %}" href="{% url 'staff_exceptions_report' %}">Staff exceptions</a>
+          <a class="bmf-side-link bmf-side-child{% if url_name == 'training_summary_report' %} active{% endif %}" href="{% url 'training_summary_report' %}">Training summary</a>
+        </details>
+        <details class="bmf-side-sub"{% if url_name == 'daily_export' or url_name == 'hours_report' %} open{% endif %}>
+          <summary class="bmf-side-link">Data and hours</summary>
+          <a class="bmf-side-link bmf-side-child{% if url_name == 'daily_export' %} active{% endif %}" href="{% url 'daily_export' %}">Daily export</a>
+          <a class="bmf-side-link bmf-side-child{% if url_name == 'hours_report' %} active{% endif %}" href="{% url 'crew_hub:hours_report' %}">Hours / payroll</a>
+        </details>
 
         <div class="bmf-side-group">Data</div>
         <a class="bmf-side-link{% if url_name == 'week_list' or url_name == 'week_add' or url_name == 'week_edit' %} active{% endif %}" href="{% url 'week_list' %}">Weeks</a>
