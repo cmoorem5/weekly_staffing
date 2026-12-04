@@ -88,16 +88,27 @@ LEAVE_CODES = {"AT", "LT", "SICK", "LOA", "PFML", "JURY", "BREV"}
 # family and ignoring the qualifier is what keeps the next class name off the
 # unknown-code review list -- enumerating every qualifier meant a code change
 # and a redeploy per variant, and the qualifier never changes the leave type.
-# EDU alone is training (SKIP_TRAINING_VALUES), so only a qualified EDU is AT.
+# EDU is not leave at all: it is a class people are paid to attend, so every
+# EDU cell (bare, with an hour count, or EDU:<class>) is training -- see
+# is_education_value.
 _LEAVE_FAMILY_RE = re.compile(
-    r"^(?P<family>AT|EDU|LT|SICK)(?P<hours>\d+)?(?P<qualifier>\s*[:/]\s*\S.*|\s+\S.*)?$"
+    r"^(?P<family>AT|LT|SICK)(?P<hours>\d+)?(?P<qualifier>\s*[:/]\s*\S.*|\s+\S.*)?$"
 )
 _LEAVE_FAMILIES: dict[str, str] = {
     "AT": "AT",
-    "EDU": "AT",
     "LT": "LT",
     "SICK": "SICK",
 }
+
+# EDU family: paid class time (EDU, EDU8, EDU:STABLE, EDU/FCCS). Matched as a
+# family for the same reason leave is -- the class name after it keeps changing.
+_EDU_FAMILY_RE = re.compile(r"^EDU(\d+)?(\s*[:/]\s*\S.*|\s+\S.*)?$")
+
+
+def is_education_value(text: str) -> bool:
+    """True for a paid-class cell: EDU alone or EDU with an hour count or class name."""
+    return _EDU_FAMILY_RE.match(text) is not None
+
 
 # Spellings no family rule covers: military leave, per-diem, two
 # bereavement typos, and standalone AT codes with no family prefix at all.
@@ -128,10 +139,8 @@ def classify_leave_value(text: str) -> tuple[str, str]:
         return alias, alias
     match = _LEAVE_FAMILY_RE.match(text)
     if match is not None:
-        family = match["family"]
-        if family != "EDU" or match["hours"] or match["qualifier"]:
-            code = _LEAVE_FAMILIES[family]
-            return code, code
+        code = _LEAVE_FAMILIES[match["family"]]
+        return code, code
     if text.startswith("LT-"):
         return "LT", text
     return text, text
@@ -290,7 +299,7 @@ def _classify_skip_reason(
     """
     if text == "OPEN":
         return "open"
-    if text in training_values:
+    if text in training_values or is_education_value(text):
         return "training"
     # SKIP_ADMIN_VALUES and IGNORE_UNIT_CODES land here, as does anything else
     # the caller decided to skip -- all of it is "admin" for persistence.

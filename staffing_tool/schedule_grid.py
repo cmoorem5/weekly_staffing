@@ -24,6 +24,7 @@ from .schedule_cells import (
     _normalize_cell_value,
     _split_unit_suffix,
     classify_leave_value,
+    is_education_value,
     is_ignored_unit_value,
 )
 from .schedule_types import (
@@ -373,7 +374,7 @@ def _parse_grid(
                 cell.text = text
 
             # Non-staffing / training / admin markers — persist as skipped.
-            if text in skip_cell_values:
+            if text in skip_cell_values or is_education_value(text):
                 if is_manager_row and text == "AOC":
                     cell.manager_aoc()
                 else:
