@@ -55,6 +55,10 @@ td { padding: 7px 8px; border-bottom: 1px solid #eef1f4; vertical-align: top; }
 td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
 tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
 .scroll { max-height: 440px; overflow: auto; }
+details > summary { cursor: pointer; list-style: revert; }
+details > summary h2 { display: inline; margin: 0; }
+details label { display: block; margin: 10px 0 8px; }
+.halo { paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
 .note { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
 ul.notes { margin-left: 18px; font-size: 13px; }
 ul.notes li { margin-bottom: 6px; }
@@ -102,8 +106,11 @@ footer { font-size: 12px; color: var(--muted); padding: 6px 2px 20px; }
 </div>
 
 <section class="card">
-  <h2>Daily detail</h2>
-  <div class="scroll"><table id="daily"></table></div>
+  <details id="daily-wrap">
+    <summary><h2>Daily detail</h2> <span class="note" id="daily-count"></span></summary>
+    <label class="note"><input type="checkbox" id="only-notable" checked> Only days with an open vehicle, an extra vehicle, or a vehicle out of service</label>
+    <div class="scroll"><table id="daily"></table></div>
+  </details>
 </section>
 
 <section class="card">
@@ -145,7 +152,7 @@ function tile(title, big, sub, st, scope) {
 function renderKpis(days) {
   const baseOn = state.base !== "All";
   const sys = { plan: 0, ins: 0, extra: 0 }, gr = { plan: 0, ins: 0, extra: 0 }, rw = { plan: 0, ins: 0 };
-  let oos = 0, dayAt = 0, dayOne = 0, dayTwo = 0, nightFull = 0, nights = 0;
+  let oos = 0, dayAt = 0, dayOne = 0, dayTwo = 0, dayDays = 0, nightFull = 0, nights = 0;
   days.forEach((d) => {
     shifts().forEach((s) => {
       sys.plan += d[s][0]; sys.ins += d[s][1]; sys.extra += sx(d, s);
@@ -161,6 +168,7 @@ function renderKpis(days) {
       oos += 1;
     });
     if (d.D[0] > 0) {
+      dayDays += 1;
       if (d.D[1] >= d.D[0]) dayAt += 1; else if (d.D[1] === d.D[0] - 1) dayOne += 1; else dayTwo += 1;
     }
     if (d.N[0] > 0) { nights += 1; if (d.N[1] >= d.N[0]) nightFull += 1; }
@@ -171,8 +179,8 @@ function renderKpis(days) {
     tile("Vehicle shifts in service", pc(sysPct), nf(sys.ins) + " of " + nf(sys.plan) + " planned" + (sys.extra ? ", including " + nf(sys.extra) + " extra above the daily plan" : ""), status("Staffing Rate", sysPct), scope),
     tile("Rotor wing in service", pc(rwPct), nf(rw.ins) + " of " + nf(rw.plan) + " planned" + (baseOn ? " (" + esc(state.base) + ")" : ""), baseOn ? null : status("System RW Coverage %", rwPct), ""),
     tile("Ground in service", pc(grPct), nf(gr.ins) + " of " + nf(gr.plan) + " planned (3 day, 1 night a day)" + (gr.extra ? ", including " + nf(gr.extra) + " extra" : ""), status("System GR Coverage %", grPct), scope || "Ground is counted for the whole system"),
-    tile("Day vehicles per day", nf(dayAt) + " | " + nf(dayOne) + " | " + nf(dayTwo), "days at or above plan | one below plan (overtime trigger) | two or more below", null, scope),
-    tile("Nights with every vehicle", nf(nightFull) + " of " + nf(nights), "nights with all planned night vehicles in service", null, scope),
+    state.shift === "N" ? "" : tile("Days with every day vehicle in service", nf(dayAt) + " of " + nf(dayDays), nf(dayOne) + " days one day vehicle short, " + nf(dayTwo) + " days two or more short", null, scope),
+    state.shift === "D" ? "" : tile("Nights with every night vehicle in service", nf(nightFull) + " of " + nf(nights), "nights with all planned night vehicles in service", null, scope),
     tile("Out of service", nf(oos), "vehicle-days marked out of service, removed from the plan and not counted as open", null, ""),
   ];
   $("kpis").innerHTML = html.join("");
@@ -201,18 +209,22 @@ function renderChart(days) {
     svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#e6eaee"/>' +
       '<text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" font-size="11" text-anchor="end" fill="#5b6673">' + v + "%</text>";
   }
+  svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(100) + '" y2="' + y(100) + '" stroke="#5b6673" stroke-width="1.5" stroke-dasharray="6 4"/>';
   rows.forEach((r, i) => {
     const covered = ((r.ins - r.extra) / r.plan) * 100, extra = (r.extra / r.plan) * 100;
     const cx = x(i) + ((W - L - R) / rows.length - bw) / 2;
+    // Keep the value label clear of the dashed plan line: a label that would sit on it moves just above it.
+    let ly = y(covered + extra) - 5;
+    if (ly > y(100) - 8 && ly < y(100) + 14) ly = y(100) - 8;
     const tip = esc("Week of " + r.w + "|" + pc(r.ins / r.plan) + " in service (" + r.ins + " of " + r.plan + ")|" + r.extra + " extra above the daily plan");
     svg += '<g class="bar" data-tip="' + tip + '">' +
       '<rect x="' + cx + '" y="' + y(covered) + '" width="' + bw + '" height="' + (y(0) - y(covered)) + '" rx="3" fill="#257de0"/>' +
       (extra > 0 ? '<rect x="' + cx + '" y="' + y(covered + extra) + '" width="' + bw + '" height="' + (y(covered) - y(covered + extra) - 2) + '" rx="3" fill="#f47230"/>' : "") +
       '<rect x="' + cx + '" y="' + T + '" width="' + bw + '" height="' + (H - T - B) + '" fill="transparent"/></g>' +
-      '<text x="' + (cx + bw / 2) + '" y="' + (y(covered + extra) - 5) + '" font-size="11" font-weight="600" text-anchor="middle">' + ((r.ins / r.plan) * 100).toFixed(1) + "%</text>" +
+      '<text x="' + (cx + bw / 2) + '" y="' + ly + '" class="halo" font-size="11" font-weight="600" text-anchor="middle">' + ((r.ins / r.plan) * 100).toFixed(1) + "%</text>" +
       '<text x="' + (cx + bw / 2) + '" y="' + (H - 12) + '" font-size="11" text-anchor="middle" fill="#5b6673">' + r.w.slice(5).replace("-", "/") + "</text>";
   });
-  svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(100) + '" y2="' + y(100) + '" stroke="#5b6673" stroke-width="1.5" stroke-dasharray="6 4"/></svg>';
+  svg += "</svg>";
   $("chart").innerHTML = svg;
   document.querySelectorAll(".bar").forEach((g) => {
     g.addEventListener("mousemove", (e) => {
@@ -279,15 +291,22 @@ function renderOt(days) {
 function renderDaily(days) {
   const cell = (a) => a[0] === 0 ? "n/a" : a[1] + " of " + a[0] + " (" + pc(a[1] / a[0]) + ")";
   let html = '<tr><th>Date</th><th>Day vehicles</th><th>Night vehicles</th><th class="n">Day and night</th><th class="n">Extra</th><th>Out of service</th><th>Open seats</th></tr>';
+  const only = $("only-notable").checked;
+  let shown = 0;
   days.forEach((d) => {
     const plan = d.D[0] + d.N[0], ins = d.D[1] + d.N[1];
     const extra = d.x[0] + d.x[1];
-    const oos = d.oos.filter((o) => state.base === "All" || o.b === state.base).map((o) => o.u).join(", ");
-    const open = d.short.filter((o) => state.base === "All" || o.b === state.base).map((o) =>
+    const oosL = d.oos.filter((o) => state.base === "All" || o.b === state.base);
+    const shortL = d.short.filter((o) => state.base === "All" || o.b === state.base);
+    if (only && !oosL.length && !shortL.length && !(extra && state.base === "All")) return;
+    shown += 1;
+    const oos = oosL.map((o) => o.u).join(", ");
+    const open = shortL.map((o) =>
       (o.t === "RW" ? o.b + " rotor wing" : "Ground") + " " + (o.s === "D" ? "day" : "night") + ": " + o.m.join(", ")).join("; ");
     html += "<tr><td>" + label(d.d) + "</td><td>" + cell(d.D) + "</td><td>" + cell(d.N) + '</td><td class="n">' + (plan ? ins + " of " + plan + " (" + pc(ins / plan) + ")" : "n/a") + '</td><td class="n">' + (extra ? "+" + extra : "0") + "</td><td>" + esc(oos) + "</td><td>" + esc(open) + "</td></tr>";
   });
   $("daily").innerHTML = html;
+  $("daily-count").textContent = "(" + shown + " of " + days.length + " days shown)";
 }
 
 function renderNotes(days) {
@@ -326,6 +345,8 @@ function render() {
   $("f-from").onchange = () => { state.from = $("f-from").value || first; render(); };
   $("f-to").onchange = () => { state.to = $("f-to").value || last; render(); };
   sel.onchange = () => { state.base = sel.value; render(); };
+  $("only-notable").onchange = () => render();
+  window.addEventListener("beforeprint", () => { $("daily-wrap").open = true; });
   $("f-shift").onchange = () => { state.shift = $("f-shift").value; render(); };
   render();
 })();

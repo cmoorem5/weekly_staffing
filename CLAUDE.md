@@ -58,6 +58,11 @@ python scripts/leave_cell_audit.py --week 2026-11-01 --type AT
 # training, so they sit in AT until the week is re-imported); read-only
 python scripts/leave_cell_audit.py --edu-scan
 
+# Leadership dashboard: one self-contained HTML file (data embedded, inline SVG, no
+# network) meant to be emailed as an attachment; read-only, works on a copy of the
+# database. Build_Leadership_Dashboard.bat does the same and opens it.
+python scripts/build_leadership_dashboard.py --open
+
 # Run the Django dashboard
 cd bmf_staffing && python manage.py runserver
 ```
@@ -211,6 +216,17 @@ The BMF logo is resolved in one place — `staffing_tool/paths.resolve_logo_path
 ### Weekly report (operational email)
 
 Order: summary (four plain lines: staffing vs target, OT, exception count and top drivers, bases under the rotor wing target), KPIs (two rows of three tiles), 8-week trend, daily detail, coverage by base, why coverage fell short, day/night and role fill, overtime, exceptions. The exception bar chart is gone from the HTML (the share-bar table carries it, same as the monthly); the PDF still draws it. `report_html.reasons_block` prints one sentence ("Every planned vehicle-day was staffed", plus the out-of-service count) instead of a table of zeros. Day fill above 100% is real (extra vehicles above the plan) and gets a one-line note under the table.
+
+### Leadership dashboard (emailed attachment)
+
+`staffing_tool/leadership_dashboard.py` (data, plain `sqlite3` on a temp copy of the database, no Django or SQLAlchemy) and `leadership_dashboard_html.py` (one page; the data is embedded as JSON and the charts are inline SVG, so it opens offline) back `scripts/build_leadership_dashboard.py` and `Build_Leadership_Dashboard.bat`. It is a separate artifact from the Outlook-paste reports, so scripts and filters are fine here, but it must still need nothing from the network (`tests/test_leadership_dashboard.py` fails on any `src`/`href` to an `http` URL).
+
+- **Counted day by day.** `compute_day` counts each day on its own against 12 vehicle shifts (8 day, 4 night); extras above plan show as over 100% and never cover another day. This is the same figure as the monthly report's "Day by day" column (`summarize_weeks` reads the same payload); the weekly report's capped Staffing Rate differs on purpose, and the page's notes say so.
+- **Only weeks from `CURRENT_DEFINITIONS_FROM_WEEK`**, and only weeks with saved schedule detail; missing and detail-less weeks are listed in the notes, never counted.
+- **Plan rules mirror `shortfall`:** an aircraft marked out of service always comes off the plan, a ground truck only when it has no crew, ground is a system target. Keep `compute_day` and `shortfall.find_shortfalls` in step.
+- **Page details that are deliberate:** value labels above the bars move clear of the dashed plan line, the daily table sits in a collapsed `<details>` (opened for print) with an "only days worth a look" checkbox, and the day and night tiles hide when the other shift is selected. Wording stays neutral (no blame) and uses no em dashes.
+- **Email caveat:** some mail gateways block `.html` attachments; if it does not arrive, send a zip or a link to the file in a shared folder.
+- The rendered page was checked in a real browser (Playwright) against a name-free export copy, not by the Python tests.
 
 ### HTML/email report constraints
 
