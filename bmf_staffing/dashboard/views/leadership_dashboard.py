@@ -1,27 +1,27 @@
-"""Leadership staffing dashboard served from the app (read-only).
+"""Leadership staffing dashboard inside the app (read-only).
 
-Builds the same self-contained page as ``scripts/build_leadership_dashboard.py``
-from ``staffing_tool.leadership_dashboard``; nothing is written to the database.
+Uses the same data and page as ``scripts/build_leadership_dashboard.py``
+(``staffing_tool.leadership_dashboard``); nothing is written to the database.
 """
 
 from datetime import date
 
 from django.contrib import messages
 from django.http import HttpResponse
-from django.shortcuts import redirect
+from django.shortcuts import redirect, render
 
 from .helpers import DB_PATH, _ensure_db
 
 
 def leadership_dashboard(request):
-    """Show the dashboard in the browser; ``?download=1`` saves it as a file to email."""
+    """Interactive page in the app; ``?download=1`` saves one file to email."""
     _ensure_db()
     if not DB_PATH:
         messages.error(request, "Database is not configured (STAFFING_DB_PATH).")
         return redirect("reports_index")
 
     from staffing_tool.leadership_dashboard import load_dashboard_data
-    from staffing_tool.leadership_dashboard_html import build_html
+    from staffing_tool.leadership_dashboard_html import build_html, build_parts
 
     try:
         payload = load_dashboard_data(DB_PATH)
@@ -36,10 +36,11 @@ def leadership_dashboard(request):
         )
         return redirect("reports_index")
 
-    response = HttpResponse(
-        build_html(payload), content_type="text/html; charset=utf-8"
-    )
     if request.GET.get("download"):
+        response = HttpResponse(
+            build_html(payload), content_type="text/html; charset=utf-8"
+        )
         name = f"Clinical_Staffing_Dashboard_{date.today():%Y%m%d}.html"
         response["Content-Disposition"] = f'attachment; filename="{name}"'
-    return response
+        return response
+    return render(request, "dashboard/leadership_dashboard.html", build_parts(payload))

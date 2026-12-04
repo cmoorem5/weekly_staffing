@@ -128,12 +128,11 @@ def reports_index(request):
             "title": "Leadership dashboard",
             "description": (
                 "Interactive view of vehicle shifts planned and in service, counted day "
-                "by day, with date, base, and shift filters. Download it as one file to "
-                "email; it opens offline."
+                "by day, with weekly OT and exception trends and coverage by base. "
+                "Date, base, and shift filters; download it as one file to email."
             ),
             "open_url_name": "leadership_dashboard",
             "open_qs": "",
-            "open_new_tab": True,
             "exports": [
                 {
                     "label": "Download file",

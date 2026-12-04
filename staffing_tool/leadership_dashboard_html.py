@@ -3,7 +3,10 @@
 One file, no network: the data is embedded as JSON, the charts are inline SVG,
 and nothing loads from outside the page, so it opens offline and survives being
 emailed. ``build_html`` takes the dict from
-``leadership_dashboard.load_dashboard_data``.
+``leadership_dashboard.load_dashboard_data`` and returns the standalone page;
+``build_parts`` returns the same page as style, markup and script so the app can
+place it inside its own layout (every rule is scoped under ``.ld``, so it cannot
+restyle the app around it).
 """
 
 from __future__ import annotations
@@ -11,66 +14,70 @@ from __future__ import annotations
 import json
 from datetime import datetime
 
-_TEMPLATE = r"""<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Clinical Staffing Dashboard</title>
-<style>
-:root {
-  --navy: #0f2742; --bg: #f4f6f8; --card: #ffffff; --ink: #1c2530; --muted: #5b6673;
+_CSS = r""".ld { --navy: #0f2742; --bg: #f4f6f8; --card: #ffffff; --ink: #1c2530; --muted: #5b6673;
   --line: #dde2e8; --series-1: #257de0; --series-2: #f47230;
   --ok: #1d7a3c; --watch: #946200; --act: #b3261e;
-}
-* { box-sizing: border-box; margin: 0; padding: 0; }
-body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   background: var(--bg); color: var(--ink); line-height: 1.45; }
-.wrap { max-width: 1280px; margin: 0 auto; padding: 16px; }
-header { background: var(--navy); color: #fff; border-radius: 8px; padding: 18px 22px; margin-bottom: 14px; }
-header h1 { font-size: 20px; font-weight: 650; }
-header p { font-size: 13px; opacity: .85; margin-top: 2px; }
-.filters { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 14px; align-items: end; }
-.filters label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; opacity: .8; margin-bottom: 3px; }
-.filters select, .filters input { padding: 6px 8px; border-radius: 5px; border: 1px solid #5c7391; background: #fff; color: var(--ink); font-size: 13px; }
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 14px; }
-.kpi { background: var(--card); border-radius: 8px; padding: 14px 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); border-top: 4px solid var(--line); }
-.kpi.ok { border-top-color: var(--ok); } .kpi.watch { border-top-color: var(--watch); } .kpi.act { border-top-color: var(--act); }
-.kpi h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); }
-.kpi .big { font-size: 26px; font-weight: 700; margin: 4px 0 2px; }
-.kpi .sub { font-size: 12.5px; color: var(--muted); }
-.kpi .tag { display: inline-block; font-size: 11.5px; font-weight: 700; margin-top: 6px; }
-.kpi .tag.ok { color: var(--ok); } .kpi .tag.watch { color: var(--watch); } .kpi .tag.act { color: var(--act); }
-.kpi .scope { font-size: 11px; color: var(--muted); font-style: italic; }
-section.card { background: var(--card); border-radius: 8px; padding: 16px 18px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 14px; }
-section.card h2 { font-size: 15px; margin-bottom: 8px; }
-.legend { display: flex; gap: 18px; font-size: 12.5px; margin-bottom: 6px; color: var(--ink); }
-.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
-.legend i.dash { height: 0; border-top: 2px dashed var(--muted); width: 18px; border-radius: 0; }
-svg text { font-family: inherit; fill: var(--ink); }
-.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; margin-bottom: 14px; }
-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); border-bottom: 2px solid var(--line); padding: 7px 8px; white-space: nowrap; }
-td { padding: 7px 8px; border-bottom: 1px solid #eef1f4; vertical-align: top; }
-td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
-tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
-.scroll { max-height: 440px; overflow: auto; }
-details > summary { cursor: pointer; list-style: revert; }
-details > summary h2 { display: inline; margin: 0; }
-details label { display: block; margin: 10px 0 8px; }
-.halo { paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
-.note { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
-ul.notes { margin-left: 18px; font-size: 13px; }
-ul.notes li { margin-bottom: 6px; }
-#tip { position: fixed; pointer-events: none; background: #1c2530; color: #fff; padding: 6px 9px; border-radius: 5px; font-size: 12px; display: none; z-index: 9; max-width: 260px; }
-.bar { cursor: default; }
-.bar:hover rect { opacity: .85; }
-footer { font-size: 12px; color: var(--muted); padding: 6px 2px 20px; }
-@media print { body { background: #fff; } .filters { display: none; } section.card, .kpi { box-shadow: none; border: 1px solid var(--line); break-inside: avoid; } .scroll { max-height: none; overflow: visible; } }
-</style>
-</head>
-<body>
-<div class="wrap">
+.ld.embedded { --navy: #052c47; --series-1: #2a4492; --bg: transparent; }
+.ld *, .ld *::before, .ld *::after { box-sizing: border-box; margin: 0; padding: 0; }
+.ld .wrap { max-width: 1280px; margin: 0 auto; padding: 16px; }
+.ld.embedded .kpis { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.ld.embedded .wrap { padding: 0; max-width: none; }
+.ld header { background: var(--navy); color: #fff; border-radius: 8px; padding: 18px 22px; margin-bottom: 14px; }
+.ld header h1 { font-size: 20px; font-weight: 650; }
+.ld header p { font-size: 13px; opacity: .85; margin-top: 2px; }
+.ld.embedded header { background: #fff; color: var(--ink); border: 1px solid var(--line); box-shadow: 0 1px 3px rgba(0,0,0,.08); padding: 14px 18px; }
+.ld.embedded header h1 { display: none; }
+.ld.embedded header p { opacity: 1; color: var(--muted); margin: 0; }
+.ld .filters { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 14px; align-items: end; }
+.ld .filters label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; opacity: .8; margin-bottom: 3px; }
+.ld.embedded .filters label { opacity: 1; color: var(--muted); font-weight: 600; }
+.ld .filters select, .ld .filters input { padding: 6px 8px; border-radius: 5px; border: 1px solid #5c7391; background: #fff; color: var(--ink); font-size: 13px; width: auto; }
+.ld.embedded .filters select, .ld.embedded .filters input { border-color: #c9d0d8; }
+.ld .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.ld .kpi { background: var(--card); border-radius: 8px; padding: 14px 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); border-top: 4px solid var(--line); }
+.ld .kpi.ok { border-top-color: var(--ok); } .ld .kpi.watch { border-top-color: var(--watch); } .ld .kpi.act { border-top-color: var(--act); }
+.ld .kpi h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); }
+.ld .kpi .big { font-size: 26px; font-weight: 700; margin: 4px 0 2px; }
+.ld .kpi .sub { font-size: 12.5px; color: var(--muted); }
+.ld .kpi .tag { display: inline-block; font-size: 11.5px; font-weight: 700; margin-top: 6px; }
+.ld .kpi .tag.ok { color: var(--ok); } .ld .kpi .tag.watch { color: var(--watch); } .ld .kpi .tag.act { color: var(--act); }
+.ld .kpi .scope { font-size: 11px; color: var(--muted); font-style: italic; }
+.ld section.panel { background: var(--card); border-radius: 8px; padding: 16px 18px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 14px; }
+.ld section.panel h2 { font-size: 15px; margin-bottom: 8px; }
+.ld h3 { font-size: 13.5px; font-weight: 650; }
+.ld .sub2 { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.ld .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; }
+.ld .legend { display: flex; gap: 18px; font-size: 12.5px; margin-bottom: 6px; color: var(--ink); }
+.ld .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.ld .legend i.dash { height: 0; border-top: 2px dashed var(--muted); width: 18px; border-radius: 0; }
+.ld svg text { font-family: inherit; fill: var(--ink); }
+.ld .s1 { fill: var(--series-1); }
+.ld .s2 { fill: var(--series-2); }
+.ld .line { fill: none; stroke: var(--series-1); }
+.ld .halo { paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
+.ld .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.ld table { width: 100%; border-collapse: collapse; font-size: 13px; background: transparent; }
+.ld th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); border-bottom: 2px solid var(--line); padding: 7px 8px; white-space: nowrap; background: transparent; }
+.ld td { padding: 7px 8px; border-bottom: 1px solid #eef1f4; vertical-align: top; background: transparent; }
+.ld td.n, .ld th.n { text-align: right; font-variant-numeric: tabular-nums; }
+.ld tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
+.ld .scroll { max-height: 440px; overflow: auto; }
+.ld details > summary { cursor: pointer; list-style: revert; }
+.ld details > summary h2 { display: inline; margin: 0; }
+.ld details label { display: block; margin: 10px 0 8px; }
+.ld .note { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+.ld ul.notes { margin-left: 18px; font-size: 13px; }
+.ld ul.notes li { margin-bottom: 6px; }
+.ld .bar { cursor: default; }
+.ld .bar:hover rect, .ld .bar:hover circle { opacity: .85; }
+.ld footer { font-size: 12px; color: var(--muted); padding: 6px 2px 20px; }
+#tip { position: fixed; pointer-events: none; background: #1c2530; color: #fff; padding: 6px 9px; border-radius: 5px; font-size: 12px; display: none; z-index: 2000; max-width: 260px; }
+@media print { .ld { background: #fff; } .ld .filters { display: none; } .ld section.panel, .ld .kpi { box-shadow: none; border: 1px solid var(--line); break-inside: avoid; } .ld .scroll { max-height: none; overflow: visible; } }
+"""
+
+_BODY = r"""<div class="wrap">
 <header>
   <h1>Clinical Staffing Dashboard</h1>
   <p>Vehicle shifts planned and in service, counted day by day from the saved schedule. Plan: 12 vehicle shifts a day (8 day, 4 night).</p>
@@ -84,7 +91,7 @@ footer { font-size: 12px; color: var(--muted); padding: 6px 2px 20px; }
 
 <div class="kpis" id="kpis"></div>
 
-<section class="card">
+<section class="panel">
   <h2>Weekly vehicle shifts in service, as a share of plan</h2>
   <div class="legend">
     <span><i style="background:var(--series-1)"></i>Planned vehicles in service</span>
@@ -95,17 +102,29 @@ footer { font-size: 12px; color: var(--muted); padding: 6px 2px 20px; }
   <p class="note" id="chart-note"></p>
 </section>
 
-<section class="card">
+<section class="panel" id="kpi-card">
+  <h2>Weekly trends against target</h2>
+  <div class="grid2" id="trends"></div>
+  <p class="note">Same figures as the weekly and monthly reports. These are whole-week figures, so the shift filter does not apply.</p>
+</section>
+
+<section class="panel" id="base-card">
+  <h2>Coverage by base</h2>
+  <div class="grid2" id="base-panels"></div>
+  <p class="note">Rotor wing availability is over each base's plan, with aircraft out of service taken off the plan. Ground is a system target, so each base shows its share of the ground shifts staffed. Whole-week figures, so the shift filter does not apply.</p>
+</section>
+
+<section class="panel">
   <h2>Weekly detail</h2>
   <div class="scroll"><table id="weekly"></table></div>
 </section>
 
 <div class="two">
-  <section class="card"><h2>Which seat was open</h2><div id="seats"></div></section>
-  <section class="card"><h2>Overtime shifts used</h2><div id="ot"></div></section>
+  <section class="panel"><h2>Which seat was open</h2><div id="seats"></div></section>
+  <section class="panel"><h2>Overtime shifts used</h2><div id="ot"></div></section>
 </div>
 
-<section class="card">
+<section class="panel">
   <details id="daily-wrap">
     <summary><h2>Daily detail</h2> <span class="note" id="daily-count"></span></summary>
     <label class="note"><input type="checkbox" id="only-notable" checked> Only days with an open vehicle, an extra vehicle, or a vehicle out of service</label>
@@ -113,15 +132,15 @@ footer { font-size: 12px; color: var(--muted); padding: 6px 2px 20px; }
   </details>
 </section>
 
-<section class="card">
+<section class="panel">
   <h2>Data notes and limits</h2>
   <ul class="notes" id="notes"></ul>
 </section>
 <footer id="foot"></footer>
 </div>
-<div id="tip"></div>
+"""
 
-<script>
+_SCRIPT = r"""
 const DATA = __PAYLOAD__;
 const GENERATED = "__GENERATED__";
 const $ = (id) => document.getElementById(id);
@@ -223,22 +242,99 @@ function renderChart(days) {
     if (ly > y(100) - 8 && ly < y(100) + 14) ly = y(100) - 8;
     const tip = esc("Week of " + r.w + "|" + pc(r.ins / r.plan) + " in service (" + r.ins + " of " + r.plan + ")|" + r.extra + " extra above the daily plan");
     svg += '<g class="bar" data-tip="' + tip + '">' +
-      '<rect x="' + cx + '" y="' + y(covered) + '" width="' + bw + '" height="' + (y(0) - y(covered)) + '" rx="3" fill="#257de0"/>' +
-      (extra > 0 ? '<rect x="' + cx + '" y="' + y(covered + extra) + '" width="' + bw + '" height="' + (y(covered) - y(covered + extra) - 2) + '" rx="3" fill="#f47230"/>' : "") +
+      '<rect x="' + cx + '" y="' + y(covered) + '" width="' + bw + '" height="' + (y(0) - y(covered)) + '" rx="3" class="s1"/>' +
+      (extra > 0 ? '<rect x="' + cx + '" y="' + y(covered + extra) + '" width="' + bw + '" height="' + (y(covered) - y(covered + extra) - 2) + '" rx="3" class="s2"/>' : "") +
       '<rect x="' + cx + '" y="' + T + '" width="' + bw + '" height="' + (H - T - B) + '" fill="transparent"/></g>' +
       '<text x="' + (cx + bw / 2) + '" y="' + ly + '" class="halo" font-size="11" font-weight="600" text-anchor="middle">' + ((r.ins / r.plan) * 100).toFixed(1) + "%</text>" +
       '<text x="' + (cx + bw / 2) + '" y="' + (H - 12) + '" font-size="11" text-anchor="middle" fill="#5b6673">' + r.w.slice(5).replace("-", "/") + "</text>";
   });
   svg += "</svg>";
   $("chart").innerHTML = svg;
-  document.querySelectorAll(".bar").forEach((g) => {
-    g.addEventListener("mousemove", (e) => {
+}
+
+function bindTips() {
+  document.querySelectorAll(".ld .bar").forEach((g) => {
+    g.onmousemove = (e) => {
       const t = $("tip"); const p = g.getAttribute("data-tip").split("|");
-      t.innerHTML = "<b>" + p[0] + "</b><br>" + p[1] + "<br>" + p[2];
+      t.innerHTML = "<b>" + p[0] + "</b><br>" + p.slice(1).join("<br>");
       t.style.display = "block"; t.style.left = e.clientX + 14 + "px"; t.style.top = e.clientY + 14 + "px";
-    });
-    g.addEventListener("mouseleave", () => { $("tip").style.display = "none"; });
+    };
+    g.onmouseleave = () => { $("tip").style.display = "none"; };
   });
+}
+
+// ---- Points from the KPI dashboard: weekly OT and exception trends, coverage by base ----
+function kpiWeeks() {
+  return DATA.kpis ? DATA.kpis.weeks.filter((k) => k.w >= state.from && k.w <= state.to) : [];
+}
+
+function lineChart(title, sub, pts, target) {
+  const W = 420, H = 200, L = 40, R = 44, T = 16, B = 28;
+  const vals = pts.map((p) => p.v);
+  const top = Math.ceil(Math.max(10, Math.ceil((Math.max(...vals) + 2) / 2) * 2) / 4) * 4;
+  const x = (i) => L + (pts.length > 1 ? ((W - L - R) * i) / (pts.length - 1) : (W - L - R) / 2);
+  const y = (v) => T + (H - T - B) * (1 - v / top);
+  let svg = '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="' + esc(title) + '">';
+  for (let i = 0; i <= 4; i++) {
+    const v = (top / 4) * i;
+    svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#e6eaee"/><text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" font-size="10.5" text-anchor="end" fill="#5b6673">' + v + "%</text>";
+  }
+  if (target != null && target * 100 <= top) {
+    svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(target * 100) + '" y2="' + y(target * 100) + '" stroke="#5b6673" stroke-width="1.3" stroke-dasharray="5 4"/>';
+  }
+  svg += '<polyline fill="none" class="line s1" stroke-width="2.2" points="' + pts.map((p, i) => x(i) + "," + y(p.v)).join(" ") + '"/>';
+  const every = Math.max(1, Math.ceil(pts.length / 6));
+  pts.forEach((p, i) => {
+    svg += '<g class="bar" data-tip="' + esc("Week of " + p.w + "|" + p.v.toFixed(1) + "%") + '"><circle cx="' + x(i) + '" cy="' + y(p.v) + '" r="3.6" class="s1"/><circle cx="' + x(i) + '" cy="' + y(p.v) + '" r="11" fill="transparent"/></g>';
+    if (i % every === 0 || i === pts.length - 1) svg += '<text x="' + x(i) + '" y="' + (H - 9) + '" font-size="10.5" text-anchor="middle" fill="#5b6673">' + p.w.slice(5).replace("-", "/") + "</text>";
+  });
+  const last = pts[pts.length - 1];
+  svg += '<text class="halo" x="' + (x(pts.length - 1) + 6) + '" y="' + (y(last.v) + 4) + '" font-size="11" font-weight="700">' + last.v.toFixed(1) + "%</text></svg>";
+  return "<div><h3>" + esc(title) + '</h3><div class="sub2">' + esc(sub) + "</div>" + svg + "</div>";
+}
+
+function renderTrends() {
+  const card = $("kpi-card"), ks = kpiWeeks();
+  if (!ks.length) { card.style.display = "none"; return; }
+  card.style.display = "";
+  const tg = DATA.kpis.targets || {};
+  const sub = (name, op) => (tg[name] != null ? "target " + op + " " + Math.round(tg[name] * 100) + "%" : "no target set");
+  $("trends").innerHTML =
+    lineChart("OT dependency", sub("OT Dependency", "\u2264"), ks.map((k) => ({ w: k.w, v: k.ot * 100 })), tg["OT Dependency"]) +
+    lineChart("Shift exception %", sub("Shift Exception %", "\u2264"), ks.map((k) => ({ w: k.w, v: k.exc * 100 })), tg["Shift Exception %"]);
+}
+
+function renderBases() {
+  const card = $("base-card"), ks = kpiWeeks();
+  if (!ks.length) { card.style.display = "none"; return; }
+  card.style.display = "";
+  const bases = DATA.bases.filter((b) => state.base === "All" || b === state.base);
+  const acc = {}; let grAll = 0;
+  DATA.bases.forEach((b) => { acc[b] = { rw: 0, plan: 0, gr: 0 }; });
+  ks.forEach((k) => Object.keys(k.b).forEach((b) => {
+    if (!acc[b]) return;
+    acc[b].rw += k.b[b][0]; acc[b].plan += k.b[b][1]; acc[b].gr += k.b[b][2]; grAll += k.b[b][2];
+  }));
+  const target = DATA.kpis.targets ? DATA.kpis.targets["System RW Coverage %"] : null;
+  const rows = (items, tline) => {
+    const W = 420, L = 92, R = 56, rowH = 30, T = 8, H = T + rowH * items.length + 6;
+    const xs = (v) => L + ((W - L - R) * v) / 100;
+    let svg = '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" role="img">';
+    if (tline != null) svg += '<line x1="' + xs(tline * 100) + '" x2="' + xs(tline * 100) + '" y1="' + T + '" y2="' + (H - 6) + '" stroke="#5b6673" stroke-width="1.3" stroke-dasharray="5 4"/>';
+    items.forEach((it, i) => {
+      const yy = T + rowH * i;
+      svg += '<text x="' + (L - 8) + '" y="' + (yy + 17) + '" font-size="12" text-anchor="end">' + esc(it.b) + "</text>";
+      if (it.v == null) { svg += '<text x="' + L + '" y="' + (yy + 17) + '" font-size="12" fill="#5b6673">n/a</text>'; return; }
+      svg += '<g class="bar" data-tip="' + esc(it.b + "|" + it.tip) + '"><rect x="' + L + '" y="' + (yy + 5) + '" width="' + Math.max(1, xs(Math.min(it.v, 100)) - L) + '" height="16" rx="3" class="s1"/><rect x="' + L + '" y="' + yy + '" width="' + (W - L - R) + '" height="' + rowH + '" fill="transparent"/></g>' +
+        '<text x="' + (xs(Math.min(it.v, 100)) + 6) + '" y="' + (yy + 18) + '" class="halo" font-size="12" font-weight="600">' + it.v.toFixed(1) + "%</text>";
+    });
+    return svg + "</svg>";
+  };
+  const rw = bases.map((b) => ({ b, v: acc[b].plan ? (acc[b].rw / acc[b].plan) * 100 : null, tip: acc[b].rw + " of " + acc[b].plan + " planned aircraft shifts" }));
+  const gr = bases.map((b) => ({ b, v: grAll && acc[b].gr ? (acc[b].gr / grAll) * 100 : null, tip: acc[b].gr + " of " + grAll + " ground shifts staffed" }));
+  $("base-panels").innerHTML =
+    "<div><h3>Rotor wing availability</h3><div class='sub2'>" + (target != null ? "target \u2265 " + Math.round(target * 100) + "%" : "no target set") + "</div>" + rows(rw, target) + "</div>" +
+    "<div><h3>Ground share of staffed shifts</h3><div class='sub2'>each base's share, not graded against a target</div>" + rows(gr, null) + "</div>";
 }
 
 function renderWeekly(days) {
@@ -338,6 +434,7 @@ function renderNotes(days) {
 function render() {
   const days = rangeDays();
   renderKpis(days); renderChart(days); renderWeekly(days); renderSeats(days); renderOt(days); renderDaily(days); renderNotes(days);
+  renderTrends(); renderBases(); bindTips();
 }
 
 (function init() {
@@ -356,15 +453,35 @@ function render() {
   $("f-shift").onchange = () => { state.shift = $("f-shift").value; render(); };
   render();
 })();
-</script>
-</body>
-</html>
 """
 
 
-def build_html(payload: dict) -> str:
-    """Return the dashboard page for ``payload`` (data embedded, no network use)."""
+def _script(payload: dict) -> str:
     data = json.dumps(payload, separators=(",", ":")).replace("</", "<\\/")
-    return _TEMPLATE.replace("__PAYLOAD__", data).replace(
+    return _SCRIPT.replace("__PAYLOAD__", data).replace(
         "__GENERATED__", datetime.now().strftime("%Y-%m-%d %H:%M")
+    )
+
+
+def build_parts(payload: dict) -> dict[str, str]:
+    """Style, markup and script for placing the dashboard inside the app layout."""
+    return {
+        "style": _CSS,
+        "body": '<div class="ld embedded">' + _BODY + '</div><div id="tip"></div>',
+        "script": _script(payload),
+    }
+
+
+def build_html(payload: dict) -> str:
+    """Return the standalone dashboard page for ``payload`` (no network use)."""
+    return (
+        '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="UTF-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1.0">\n'
+        "<title>Clinical Staffing Dashboard</title>\n<style>\n"
+        "body { margin: 0; background: #f4f6f8; }\n" + _CSS + "</style>\n</head>\n"
+        '<body>\n<div class="ld">'
+        + _BODY
+        + '</div><div id="tip"></div>\n<script>'
+        + _script(payload)
+        + "</script>\n</body>\n</html>\n"
     )

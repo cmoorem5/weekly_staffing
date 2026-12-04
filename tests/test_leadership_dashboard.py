@@ -14,7 +14,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from staffing_tool.leadership_dashboard import compute_day, load_dashboard_data
-from staffing_tool.leadership_dashboard_html import build_html
+from staffing_tool.leadership_dashboard_html import build_html, build_parts
 from tests._temp_db import TempDbTestCase
 
 DAY = date(2026, 11, 2)
@@ -125,6 +125,22 @@ class PageTests(unittest.TestCase):
             "Targets are for day and night combined", page
         )  # no status on one shift
 
+    def test_trend_and_base_sections_present(self):
+        page = build_html(self.PAYLOAD)
+        self.assertIn("Weekly trends against target", page)
+        self.assertIn("Coverage by base", page)
+
+    def test_parts_for_embedding_are_scoped_and_self_contained(self):
+        parts = build_parts(self.PAYLOAD)
+        self.assertEqual({"style", "body", "script"} <= set(parts), True)
+        self.assertIn(".ld", parts["style"])
+        self.assertNotIn("<html", parts["body"].lower())
+        self.assertNotRegex(
+            parts["style"] + parts["body"] + parts["script"],
+            r'(src|href)\s*=\s*["\']https?://',
+        )
+        self.assertNotIn("—", parts["style"] + parts["body"] + parts["script"])
+
 
 class LoaderAndCliTests(TempDbTestCase):
     def setUp(self):
@@ -132,6 +148,9 @@ class LoaderAndCliTests(TempDbTestCase):
 
     def test_empty_database_gives_no_days(self):
         self.assertEqual(load_dashboard_data(self.db_path)["days"], [])
+
+    def test_empty_database_has_no_weekly_kpis(self):
+        self.assertFalse(load_dashboard_data(self.db_path).get("kpis"))
 
     def test_loader_never_touches_the_source_file(self):
         before = Path(self.db_path).read_bytes()

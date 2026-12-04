@@ -47,32 +47,37 @@ class LeadershipDashboardViewTests(TempDbTestCase):
         self.assertEqual(resp.status_code, 302)
         self.assertEqual(resp["Location"], reverse("reports_index"))
 
-    def test_serves_the_page_inline(self):
-        with (
+    def _patched(self):
+        parts = {"style": "/*x*/", "body": "<div>DASH BODY</div>", "script": "//x"}
+        return (
             patch(
                 "staffing_tool.leadership_dashboard.load_dashboard_data",
                 return_value=PAYLOAD,
             ),
             patch(
+                "staffing_tool.leadership_dashboard_html.build_parts",
+                return_value=parts,
+            ),
+            patch(
                 "staffing_tool.leadership_dashboard_html.build_html", return_value=PAGE
             ),
-        ):
+        )
+
+    def test_page_renders_inside_the_app_layout(self):
+        a, b, c = self._patched()
+        with a, b, c:
             resp = self.client.get(self.url)
+        body = resp.content.decode()
         self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.content.decode(), PAGE)
+        self.assertIn("DASH BODY", body)
+        self.assertIn("bmf-side-link", body)  # the app sidebar is around it
         self.assertNotIn("attachment", resp.get("Content-Disposition", ""))
 
-    def test_download_flag_sends_it_as_a_file(self):
-        with (
-            patch(
-                "staffing_tool.leadership_dashboard.load_dashboard_data",
-                return_value=PAYLOAD,
-            ),
-            patch(
-                "staffing_tool.leadership_dashboard_html.build_html", return_value=PAGE
-            ),
-        ):
+    def test_download_flag_sends_the_standalone_file(self):
+        a, b, c = self._patched()
+        with a, b, c:
             resp = self.client.get(self.url, {"download": "1"})
+        self.assertEqual(resp.content.decode(), PAGE)
         self.assertIn("attachment", resp["Content-Disposition"])
         self.assertIn("Clinical_Staffing_Dashboard_", resp["Content-Disposition"])
 

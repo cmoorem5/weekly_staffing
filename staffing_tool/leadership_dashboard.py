@@ -19,7 +19,8 @@ an EMT (ground).
 - The source database is snapshotted (SQLite backup API, read-only open) into a
   temp folder and only the copy is queried, so the live file is never written.
 
-No Django, no SQLAlchemy session: plain ``sqlite3`` on the copy.
+No Django. The schedule detail is read with plain ``sqlite3`` on the copy; the
+weekly KPI series (``leadership_kpis``) use the shared metrics code on the same copy.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from .leadership_kpis import load_weekly_kpis
 from .metrics import (
     BASE_DISPLAY_ORDER,
     CURRENT_DEFINITIONS_FROM_WEEK,
@@ -187,10 +189,13 @@ def load_dashboard_data(
         con = sqlite3.connect(str(copy))
         try:
             src.backup(con)
-            return _load(con, from_week, snapshot_time)
+            payload = _load(con, from_week, snapshot_time)
         finally:
             con.close()
             src.close()
+        # Weekly KPI series use the shared metrics code (SQLAlchemy) on the copy.
+        payload["kpis"] = load_weekly_kpis(str(copy), from_week)
+        return payload
 
 
 def _load(con: sqlite3.Connection, from_week: str, snapshot_time: datetime) -> dict:
