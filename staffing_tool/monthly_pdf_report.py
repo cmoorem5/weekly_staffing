@@ -222,7 +222,7 @@ def build_monthly_pdf(data: MonthlyReportData, output_path: str) -> str:
     period = f"{data.date_start} to {data.date_end}"
     on_first, on_later = style.make_page_callbacks(
         footer_short_title="Monthly Staffing",
-        running_header_title=f"Monthly Staffing Report — {period}",
+        running_header_title=f"Monthly Staffing Report: {period}",
     )
 
     doc = SimpleDocTemplate(

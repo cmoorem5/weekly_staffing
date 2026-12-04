@@ -21,6 +21,7 @@ from .views import (
     import_schedule,
     import_schedule_manager_export_xlsx,
     kpi_thresholds_settings,
+    leadership_dashboard,
     manager_requirement_save,
     manager_roster_settings,
     manager_shifts,
@@ -43,6 +44,7 @@ from .views import (
     staffing_dashboard_export_csv,
     staffing_dashboard_export_xlsx,
     training_codes_settings,
+    training_groups_settings,
     training_summary_export_csv,
     training_summary_report,
     week_add,
@@ -78,6 +80,11 @@ urlpatterns = [
         "settings/training-codes/",
         training_codes_settings,
         name="training_codes_settings",
+    ),
+    path(
+        "settings/training-groups/",
+        training_groups_settings,
+        name="training_groups_settings",
     ),
     path(
         "settings/kpi-thresholds/",
@@ -130,6 +137,11 @@ urlpatterns = [
         name="export_excel",
     ),
     path("report/monthly/", monthly_report, name="monthly_report"),
+    path(
+        "report/leadership-dashboard/",
+        leadership_dashboard,
+        name="leadership_dashboard",
+    ),
     path("report/weekly/", weekly_staffing_report, name="weekly_staffing_report"),
     path(
         "report/weekly/<str:week_start>/pdf/",

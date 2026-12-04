@@ -324,7 +324,7 @@ def build_pdf(ctx: AnnualReportContext, output_path: str) -> str:
     w = ctx.window
     on_first, on_later = style.make_page_callbacks(
         footer_short_title=f"Annual Staffing {ctx.period}",
-        running_header_title=f"Annual Staffing Report — {ctx.period}",
+        running_header_title=f"Annual Staffing Report: {ctx.period}",
     )
     doc = SimpleDocTemplate(
         output_path,
@@ -342,13 +342,13 @@ def build_pdf(ctx: AnnualReportContext, output_path: str) -> str:
     )
     story = [
         style.title_banner(
-            f"ANNUAL STAFFING REPORT — {ctx.period}",
+            f"ANNUAL STAFFING REPORT: {ctx.period}",
             f"{ctx.dates}  |  {ctx.weeks_count}-Week Period",
             meta_line=f"Prepared {w.prepared_date} · CONFIDENTIAL",
         ),
         Spacer(1, 10),
         *_summary_flowables(ctx),
-        style.section_bar("KEY PERFORMANCE INDICATORS — FISCAL YEAR AVERAGES"),
+        style.section_bar("KEY PERFORMANCE INDICATORS: FISCAL YEAR AVERAGES"),
         style.kpi_row(w.kpi_data, w.kpi_status),
         Spacer(1, 4),
         Paragraph(ctx.completeness_note, note_style),
@@ -414,7 +414,7 @@ def build_html(
             f"{prior_ctx.weeks_count} weeks of data)."
         )
     body = _summary_html(ctx)
-    body += rh.section_bar("KEY PERFORMANCE INDICATORS — FISCAL YEAR AVERAGES")
+    body += rh.section_bar("KEY PERFORMANCE INDICATORS: FISCAL YEAR AVERAGES")
     body += rh.body_cell(
         rh.kpi_strip(
             _kpis_with_deltas(w, prior_ctx.window if prior_ctx else None),
@@ -492,7 +492,7 @@ def build_html(
             f"Prepared {w.prepared_date} &middot; CONFIDENTIAL"
         ),
         body=body,
-        doc_title=f"Annual Staffing Report — {ctx.period}",
+        doc_title=f"Annual Staffing Report: {ctx.period}",
     )
     with open(output_path, "w", encoding="utf-8") as f:
         f.write(html)

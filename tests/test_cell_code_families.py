@@ -1,7 +1,7 @@
 """Cell-code family rules: the qualifier never changes the classification.
 
 Absence and return-to-work cells are written as a family code plus a free-text
-qualifier the schedulers keep inventing (AT:FCCS, EDU:STABLE, AT/AIRWAY SIM,
+qualifier the schedulers keep inventing (AT:FCCS, AT/AIRWAY SIM,
 RTW D7B, RAL MG). Those used to be enumerated one literal at a time, so every
 new class name landed on the import review page as an unknown unit code and
 needed a code change to clear. These tests pin both halves: every spelling that
@@ -16,6 +16,7 @@ from openpyxl import Workbook
 from staffing_tool.schedule_import import (
     _parse_grid,
     classify_leave_value,
+    is_education_value,
     is_ignored_unit_value,
 )
 
@@ -27,18 +28,13 @@ ENUMERATED_LEAVE_SPELLINGS: dict[str, str] = {
     "AT:SIM": "AT",
     "AT:TDAC": "AT",
     "AT:FCCS": "AT",
-    "EDU:TDAC": "AT",
     "AT/SM": "AT",
     "AT/ART": "AT",
     "AT:MICRO SIM": "AT",
     "AT:STABLE": "AT",
     "AT: SIM": "AT",
-    "EDU:STABLE": "AT",
-    "EDU:MICRO SIM": "AT",
     "AT/AIRWAY SIM": "AT",
     "AT/STABLE": "AT",
-    "EDU:FCCS": "AT",
-    "EDU:AIRWAY DECISION SIM": "AT",
     "AT8": "AT",
     "AT10": "AT",
     "AT12": "AT",
@@ -62,7 +58,6 @@ UNSEEN_LEAVE_SPELLINGS: dict[str, str] = {
     "AT:NRP": "AT",
     "AT/PALS": "AT",
     "AT:AIRWAY WORKSHOP": "AT",
-    "EDU:NRP": "AT",
     "AT16": "AT",
     "AT6/SHIFT": "AT",
     "LT10": "LT",
@@ -141,15 +136,32 @@ class LeaveFamilyTests(unittest.TestCase):
         self.assertEqual(classify_leave_value("LT-D"), ("LT", "LT-D"))
         self.assertEqual(classify_leave_value("LT-N"), ("LT", "LT-N"))
 
-    def test_bare_edu_is_left_for_the_training_classifier(self):
-        # EDU alone is a training marker (SKIP_TRAINING_VALUES), not leave —
-        # only a qualified EDU:<class> counts as AT.
-        self.assertEqual(classify_leave_value("EDU"), ("EDU", "EDU"))
+    def test_edu_is_never_leave(self):
+        # EDU is a class people are paid to attend: training, whatever follows it.
+        for value in ("EDU", "EDU8", "EDU:STABLE", "EDU/FCCS", "EDU AIRWAY SIM"):
+            with self.subTest(value=value):
+                self.assertEqual(classify_leave_value(value), (value, value))
+                self.assertTrue(is_education_value(value))
+
+    def test_edu_lookalikes_are_not_education(self):
+        for value in ("EDUC", "AT:EDU", "EDUCATION DAY", "SM/EDU2", "LT"):
+            with self.subTest(value=value):
+                self.assertFalse(is_education_value(value))
 
     def test_unit_codes_and_unknowns_pass_through_unchanged(self):
         for value in ("D7B", "N9L", "LTM", "ZZZ"):
             with self.subTest(value=value):
                 self.assertEqual(classify_leave_value(value), (value, value))
+
+    def test_edu_cells_parse_as_training_not_leave_or_unknown(self):
+        for value in ("EDU", "EDU:STABLE", "EDU:NRP", "EDU8"):
+            with self.subTest(value=value):
+                records, issues = _parse_cell(value)
+                self.assertEqual(issues, [])
+                self.assertEqual(len(records), 1)
+                self.assertEqual(records[0].skip_reason, "training")
+                self.assertIsNone(records[0].leave_type)
+                self.assertFalse(records[0].filled)
 
     def test_unseen_at_qualifier_parses_as_leave_not_unknown_unit(self):
         records, issues = _parse_cell("AT:NRP")

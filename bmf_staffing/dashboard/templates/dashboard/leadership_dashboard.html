@@ -1,0 +1,15 @@
+{% extends "dashboard/base.html" %}
+{% block title %}Leadership dashboard{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 no-print">
+  <h1 class="bmf-page-title">Leadership dashboard</h1>
+  <a class="btn btn-outline-secondary btn-sm" href="{% url 'leadership_dashboard' %}?download=1">Download as a file to email</a>
+</div>
+<p class="bmf-page-subtitle">
+  Vehicle shifts planned and in service, counted day by day from the saved schedule, with weekly overtime and exception trends and coverage by base.
+  Read-only: nothing here changes the staffing database.
+</p>
+<style>{{ style|safe }}</style>
+{{ body|safe }}
+<script>{{ script|safe }}</script>
+{% endblock %}

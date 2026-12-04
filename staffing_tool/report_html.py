@@ -11,6 +11,7 @@ render identically in browsers, Outlook, and when pasted into email.
 from __future__ import annotations
 
 import base64
+import html
 import io
 from functools import lru_cache
 
@@ -24,7 +25,7 @@ GREEN = "#0F6E56"
 LGRAY = "#E6E6E6"
 MGRAY = "#CBC7D1"
 
-EM = "—"  # em dash placeholder for empty cells
+EM = "n/a"  # empty-cell placeholder (no em dashes in report text)
 
 BAR_HEIGHT_PX = 14
 LOGO_WIDTH_PX = 104
@@ -162,6 +163,7 @@ def kpi_strip(
     """
     statuses = statuses or {}
     cells = ""
+    width = f' width="{100 // len(kpis)}%"' if kpis else ""
     for kpi in kpis:
         label, value = kpi[0], kpi[1]
         sub = kpi[2] if len(kpi) > 2 else ""
@@ -177,7 +179,7 @@ def kpi_strip(
         )
         top = f"border-top:4px solid {status[1]};" if status else ""
         cells += (
-            f'<td style="padding:8px 4px;text-align:center;border:1px solid {MGRAY};{top}">'
+            f'<td{width} style="padding:8px 4px;text-align:center;border:1px solid {MGRAY};{top}">'
             f'<div style="font-size:18px;font-weight:bold;color:{NAVY};">{value}</div>'
             f'<div style="font-size:11px;color:#333;">{label}</div>'
             f"{sub_html}{status_html}</td>"
@@ -282,6 +284,20 @@ def summary_list(lines: list[str]) -> str:
     return f'<ul style="margin:0;padding-left:18px;font-size:13px;color:#222;">{items}</ul>'
 
 
+NOTES_MAX_LINES = 8
+NOTES_MAX_CHARS = 300
+
+
+def clean_notes(text: str | None) -> list[str]:
+    """Typed notes as escaped bullet lines: one per non-blank line, capped."""
+    lines = []
+    for raw in (text or "").splitlines():
+        line = raw.strip().lstrip("-\u2022*").strip()
+        if line:
+            lines.append(html.escape(line[:NOTES_MAX_CHARS]))
+    return lines[:NOTES_MAX_LINES]
+
+
 def note(text: str) -> str:
     return f'<p style="font-size:11px;color:#555;margin:10px 0 0;">{text}</p>'
 
@@ -290,6 +306,17 @@ def reasons_block(rows: list[list[str]]) -> str:
     """ "Why coverage fell short" section; empty when there is no schedule detail."""
     if not rows:
         return ""
+    # The last row counts vehicles out of service, which were never short.
+    short = [r for r in rows if not r[0].startswith("No vehicle")]
+    if not any(c.isdigit() and int(c) for r in short for c in r[1:]):
+        out = [r for r in rows if r[0].startswith("No vehicle")]
+        removed = sum(int(c) for r in out for c in r[1:] if c.isdigit())
+        text = "Every planned vehicle-day was staffed."
+        if removed:
+            text += f" {removed} vehicle-days were out of service and are not counted."
+        return section_bar("WHY COVERAGE FELL SHORT") + body_cell(
+            f'<p style="font-size:13px;color:#222;margin:0;">{text}</p>'
+        )
     return section_bar("WHY COVERAGE FELL SHORT") + body_cell(
         data_table(REASON_TABLE_HEADERS, rows, right_cols={1, 2})
     )

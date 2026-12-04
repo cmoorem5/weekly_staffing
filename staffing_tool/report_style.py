@@ -424,7 +424,7 @@ class NumberedCanvas(canvas.Canvas):
 def make_page_callbacks(footer_short_title, running_header_title):
     """
     footer_short_title: e.g. 'Weekly Staffing'
-    running_header_title: e.g. 'Weekly Staffing Report — Week of June 9, 2026'
+    running_header_title: e.g. 'Weekly Staffing Report: Week of June 9, 2026'
     """
 
     def _footer_text(page_num, page_count):
@@ -477,7 +477,7 @@ def make_page_callbacks(footer_short_title, running_header_title):
 # tests/test_report_shared_helpers.py pins the rendered result.
 # ---------------------------------------------------------------------
 
-EM_DASH = "—"
+EM_DASH = "n/a"
 
 
 def pct(value: float) -> str:
@@ -708,7 +708,9 @@ def trend_fig(
                 annotation_clip=False,
             )
 
-        ax.set_ylim(lo, hi)
+        # A little room above the top gridline so a point at the ceiling (100%)
+        # is drawn whole instead of against the panel edge.
+        ax.set_ylim(lo, hi + 0.06 * (hi - lo))
         ax.set_xlim(-0.5, max(len(x) - 0.5, 0.5) + 0.6)
         name = titles.get(idx, title)
         ax.set_title(

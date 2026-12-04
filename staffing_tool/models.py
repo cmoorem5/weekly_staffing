@@ -80,6 +80,24 @@ class TrainingCode(Base):
         return f"TrainingCode(code={self.code!r})"
 
 
+class TrainingGroup(Base):
+    """Reporting group for a training code (Settings > Training groups).
+
+    Spelling variants of one class (AUDIO, AUDIO TEST) map to one group name so
+    reports count them together. Display only: it never changes how a cell is
+    classified on import.
+    """
+
+    __tablename__ = "training_group"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    code = Column(String(64), nullable=False, unique=True)  # upper-case cell text
+    group_name = Column(String(64), nullable=False)
+
+    def __repr__(self) -> str:
+        return f"TrainingGroup(code={self.code!r}, group_name={self.group_name!r})"
+
+
 STAFF_ROSTER_ROLES: tuple[str, ...] = ("RN", "MEDIC", "EMT")
 
 
