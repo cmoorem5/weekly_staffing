@@ -49,6 +49,7 @@ _CSS = r""".ld { --navy: #0f2742; --bg: #f4f6f8; --card: #ffffff; --ink: #1c2530
 .ld h3 { font-size: 13.5px; font-weight: 650; }
 .ld .sub2 { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .ld .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; }
+.ld .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
 .ld .legend { display: flex; gap: 18px; font-size: 12.5px; margin-bottom: 6px; color: var(--ink); }
 .ld .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 .ld .legend i.dash { height: 0; border-top: 2px dashed var(--muted); width: 18px; border-radius: 0; }
@@ -112,6 +113,12 @@ _BODY = r"""<div class="wrap">
   <h2>Coverage by base</h2>
   <div class="grid2" id="base-panels"></div>
   <p class="note">Rotor wing availability is over each base's plan, with aircraft out of service taken off the plan. Ground is a system target, so each base shows its share of the ground shifts staffed. Whole-week figures, so the shift filter does not apply.</p>
+</section>
+
+<section class="panel" id="people-card">
+  <h2>Exceptions, role fill and training</h2>
+  <div class="grid3" id="people-panels"></div>
+  <p class="note" id="people-note"></p>
 </section>
 
 <section class="panel">
@@ -337,6 +344,54 @@ function renderBases() {
     "<div><h3>Ground share of staffed shifts</h3><div class='sub2'>each base's share, not graded against a target</div>" + rows(gr, null) + "</div>";
 }
 
+function hbars(items, fmt) {
+  const W = 420, L = 92, R = 100, rowH = 30, T = 4, H = T + rowH * items.length + 4;
+  const max = Math.max(1, ...items.map((i) => i.v || 0));
+  const xs = (v) => L + ((W - L - R) * v) / max;
+  let svg = '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" role="img">';
+  items.forEach((it, i) => {
+    const yy = T + rowH * i;
+    svg += '<text x="' + (L - 8) + '" y="' + (yy + 17) + '" font-size="12" text-anchor="end">' + esc(it.b) + "</text>";
+    if (it.v == null) { svg += '<text x="' + L + '" y="' + (yy + 17) + '" font-size="12" fill="#5b6673">n/a</text>'; return; }
+    svg += '<g class="bar" data-tip="' + esc(it.b + "|" + it.tip) + '"><rect x="' + L + '" y="' + (yy + 5) + '" width="' + Math.max(it.v ? 2 : 0, xs(it.v) - L) + '" height="16" rx="3" class="s1"/><rect x="' + L + '" y="' + yy + '" width="' + (W - L - R) + '" height="' + rowH + '" fill="transparent"/></g>' +
+      '<text x="' + (xs(it.v) + 6) + '" y="' + (yy + 18) + '" class="halo" font-size="12" font-weight="600">' + fmt(it) + "</text>";
+  });
+  return svg + "</svg>";
+}
+
+function renderPeople() {
+  const card = $("people-card"), ks = kpiWeeks();
+  if (!ks.length) { card.style.display = "none"; return; }
+  card.style.display = "";
+  const ROLES = ["RN", "Medic", "EMT"], cap = DATA.kpis.capacity;
+  // Exceptions by type.
+  const types = ["AT", "LT", "SICK", "LOA", "JURY", "BREV"], lv = {};
+  types.forEach((t) => { lv[t] = 0; });
+  ks.forEach((k) => types.forEach((t) => { lv[t] += k.lv[t]; }));
+  const lvTotal = types.reduce((a, t) => a + lv[t], 0);
+  const seats = DATA.kpis.seat_shifts * ks.length;
+  const exc = hbars(types.map((t) => ({ b: t, v: lv[t], tip: lv[t] + " shifts, " + (lvTotal ? pc(lv[t] / lvTotal) : "0.0%") + " of exceptions" })), (it) => it.v + (lvTotal ? " (" + pc(it.v / lvTotal) + ")" : ""));
+  // Role fill, over weeks that have person detail.
+  const det = ks.filter((k) => k.rf);
+  const fill = ROLES.map((r, i) => {
+    if (!det.length) return { b: r, v: null };
+    const worked = det.reduce((a, k) => a + k.rf[i], 0), capac = cap[i] * det.length, ot = det.reduce((a, k) => a + k.otr[i], 0);
+    return { b: r, v: (worked / capac) * 100, tip: worked + " of " + capac + " seat-shifts worked, " + ot + " on overtime" };
+  });
+  const fillSvg = hbars(fill, (it) => it.v.toFixed(1) + "%");
+  // Training and EDU.
+  const tr = ks.reduce((a, k) => a + k.tr, 0);
+  const edet = ks.filter((k) => k.edu);
+  const edu = ROLES.map((r, i) => edet.reduce((a, k) => a + k.edu[i], 0));
+  const eduRows = edet.length ? ROLES.map((r, i) => "<tr><td>" + r + '</td><td class="n">' + edu[i] + "</td></tr>").join("") + '<tr class="total"><td>Total</td><td class="n">' + edu.reduce((a, b) => a + b, 0) + "</td></tr>" : '<tr><td colspan="2">n/a, no person-level detail</td></tr>';
+  $("people-panels").innerHTML =
+    "<div><h3>Shift exceptions by type</h3><div class='sub2'>" + lvTotal + " of " + seats + " seat-shifts (" + pc(lvTotal / seats) + ")</div>" + exc + "</div>" +
+    "<div><h3>Fill rate by role</h3><div class='sub2'>seat-shifts worked over the weekly plan</div>" + fillSvg + "</div>" +
+    "<div><h3>Training and EDU days</h3><div class='sub2'>" + tr + " training shifts in range</div><table><tr><th>EDU days</th><th class='n'>People-days</th></tr>" + eduRows + "</table></div>";
+  const skipped = ks.length - det.length;
+  $("people-note").textContent = "Whole-week figures for all bases, so the base and shift filters do not apply. Exceptions are AT, LT, sick, leave of absence (including PFML), jury and bereavement. Role fill and EDU come from the person-level schedule" + (skipped ? ", so " + skipped + " week" + (skipped > 1 ? "s" : "") + " without it " + (skipped > 1 ? "are" : "is") + " left out" : "") + ". EDU is paid class time and is counted as training, not as an absence. Managers are not included.";
+}
+
 function renderWeekly(days) {
   const rows = weekRows(days);
   let html = '<tr><th>Week of</th><th class="n">Planned</th><th class="n">In service</th><th class="n">% of plan</th><th class="n">Extra above plan</th><th class="n">Added after import</th></tr>';
@@ -434,7 +489,7 @@ function renderNotes(days) {
 function render() {
   const days = rangeDays();
   renderKpis(days); renderChart(days); renderWeekly(days); renderSeats(days); renderOt(days); renderDaily(days); renderNotes(days);
-  renderTrends(); renderBases(); bindTips();
+  renderTrends(); renderBases(); renderPeople(); bindTips();
 }
 
 (function init() {

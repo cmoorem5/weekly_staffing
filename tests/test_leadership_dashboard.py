@@ -127,6 +127,7 @@ class PageTests(unittest.TestCase):
 
     def test_trend_and_base_sections_present(self):
         page = build_html(self.PAYLOAD)
+        self.assertIn("Exceptions, role fill and training", page)
         self.assertIn("Weekly trends against target", page)
         self.assertIn("Coverage by base", page)
 
@@ -148,6 +149,57 @@ class LoaderAndCliTests(TempDbTestCase):
 
     def test_empty_database_gives_no_days(self):
         self.assertEqual(load_dashboard_data(self.db_path)["days"], [])
+
+    def test_weekly_kpis_carry_exceptions_role_fill_and_edu(self):
+        from staffing_tool.db import session_scope
+        from staffing_tool.leadership_kpis import load_weekly_kpis
+        from staffing_tool.models import WeeklyPersonShift, WeeklyStaffing
+
+        def person(week, day, role, event, raw="", cell="A1"):
+            return WeeklyPersonShift(
+                week_start=week,
+                person_display="X",
+                shift_date=day,
+                role=role,
+                event_type=event,
+                raw_value=raw,
+                source_tab="RN",
+                source_cell=cell,
+                unit_code="D7B",
+            )
+
+        with session_scope(self.db_path) as s:
+            for w in ("2026-10-04", "2026-10-11"):
+                s.add(
+                    WeeklyStaffing(
+                        week_start=w,
+                        filled_day=0,
+                        filled_night=0,
+                        leave_at=3,
+                        leave_loa=1,
+                        leave_pfml=2,
+                        training_shifts=4,
+                        ot_rn=5,
+                        created_at="x",
+                        updated_at="x",
+                    )
+                )
+            s.flush()
+            # Person detail only for the first week.
+            s.add(person("2026-10-04", "2026-10-05", "RN", "staffed", cell="B2"))
+            s.add(person("2026-10-04", "2026-10-06", "RN", "ot", cell="B3"))
+            s.add(person("2026-10-04", "2026-10-07", "RN", "leave", "EDU (6H)", "B4"))
+        k = load_weekly_kpis(str(self.db_path), "2026-09-27")
+        w1, w2 = k["weeks"]
+        self.assertEqual(w1["lv"]["AT"], 3)
+        self.assertEqual(w1["lv"]["LOA"], 3)  # PFML counts as LOA
+        self.assertEqual(w1["tr"], 4)
+        self.assertEqual(w1["rf"], [2, 0, 0])  # two RN seats worked or on OT
+        self.assertEqual(w1["edu"], [1, 0, 0])  # EDU counted though stored as leave
+        self.assertEqual(w1["otr"], [5, 0, 0])
+        self.assertIsNone(w2["rf"])  # no person detail: not zero
+        self.assertIsNone(w2["edu"])
+        self.assertEqual(k["capacity"], [84, 84, 49])
 
     def test_empty_database_has_no_weekly_kpis(self):
         self.assertFalse(load_dashboard_data(self.db_path).get("kpis"))
