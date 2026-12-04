@@ -22,7 +22,7 @@ from .metrics import (
 )
 from .models import BaseConfig, WeeklyPersonShift, WeeklyStaffing
 from .report_data import load_trend_targets
-from .training_days import training_days_by_week
+from .training_days import group_codes, load_training_groups, training_days_by_week
 
 
 def load_weekly_kpis(db_file: str, from_week: str) -> dict | None:
@@ -46,6 +46,7 @@ def load_weekly_kpis(db_file: str, from_week: str) -> dict | None:
             cov = coverages_by_week(session, [str(r.week_start) for r in rows])
             starts = [str(r.week_start) for r in rows]
             trn = training_days_by_week(session, starts)
+            tgroups = load_training_groups(session)
             fill = compute_role_fill_by_week(session, starts)
             has_detail = {
                 str(w)
@@ -80,7 +81,7 @@ def load_weekly_kpis(db_file: str, from_week: str) -> dict | None:
                         "trn": (
                             {
                                 code: [roles.get(r, 0) for r in ("RN", "MEDIC", "EMT")]
-                                for code, roles in trn[w].items()
+                                for code, roles in group_codes(trn[w], tgroups).items()
                             }
                             if trn.get(w) is not None
                             else None

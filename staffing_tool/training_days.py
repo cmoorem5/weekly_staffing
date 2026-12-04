@@ -16,9 +16,10 @@ from __future__ import annotations
 from collections import defaultdict
 
 from sqlalchemy import or_
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from staffing_tool.models import WeeklyPersonShift
+from staffing_tool.models import TrainingGroup, WeeklyPersonShift
 from staffing_tool.schedule_import import _normalize_cell_value, is_education_value
 
 ROLES = ("RN", "MEDIC", "EMT")
@@ -80,3 +81,50 @@ def training_days_by_week(
             codes.setdefault(code, dict.fromkeys(ROLES, 0))[role] += 1
         out[w] = codes
     return out
+
+
+def clean_group_name(name: str) -> str:
+    """Trim and collapse spaces; at most 64 characters."""
+    return " ".join((name or "").split())[:64]
+
+
+def load_training_groups(session: Session) -> dict[str, str]:
+    """{CODE (upper case): group name} from Settings > Training groups."""
+    try:
+        rows = session.query(TrainingGroup.code, TrainingGroup.group_name).all()
+    except SQLAlchemyError:  # a database from before the table existed
+        session.rollback()
+        return {}
+    return {
+        str(code).strip().upper(): str(group).strip()
+        for code, group in rows
+        if code and group and str(group).strip()
+    }
+
+
+def group_codes(
+    codes: dict[str, dict[str, int]], groups: dict[str, str]
+) -> dict[str, dict[str, int]]:
+    """Merge one week's ``{code: {role: n}}`` into group names (unmapped codes stay)."""
+    out: dict[str, dict[str, int]] = {}
+    for code, roles in codes.items():
+        name = groups.get(code.upper(), code)
+        slot = out.setdefault(name, dict.fromkeys(ROLES, 0))
+        for role, n in roles.items():
+            slot[role] = slot.get(role, 0) + n
+    return out
+
+
+def training_codes_seen(session: Session) -> list[tuple[str, int]]:
+    """Every training code on file with its total people-days, A to Z.
+
+    Codes are shown as ungrouped (before Settings > Training groups applies).
+    """
+    weeks = [
+        str(w) for (w,) in session.query(WeeklyPersonShift.week_start).distinct().all()
+    ]
+    totals: dict[str, int] = defaultdict(int)
+    for codes in training_days_by_week(session, weeks).values():
+        for code, roles in (codes or {}).items():
+            totals[code] += sum(roles.values())
+    return sorted(totals.items(), key=lambda kv: kv[0].upper())

@@ -23,6 +23,7 @@ from .settings_views import (
     settings_index,
     staff_roster_settings,
     training_codes_settings,
+    training_groups_settings,
 )
 from .shift_mix import shift_mix_export_csv, shift_mix_export_xlsx, shift_mix_report
 from .staff_exceptions import staff_exceptions_export_csv, staff_exceptions_report
@@ -85,6 +86,7 @@ __all__ = [
     "staff_exceptions_export_csv",
     "staff_exceptions_report",
     "training_codes_settings",
+    "training_groups_settings",
     "staffing_dashboard",
     "staffing_dashboard_export_csv",
     "staffing_dashboard_export_xlsx",

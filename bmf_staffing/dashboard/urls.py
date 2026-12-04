@@ -44,6 +44,7 @@ from .views import (
     staffing_dashboard_export_csv,
     staffing_dashboard_export_xlsx,
     training_codes_settings,
+    training_groups_settings,
     training_summary_export_csv,
     training_summary_report,
     week_add,
@@ -79,6 +80,11 @@ urlpatterns = [
         "settings/training-codes/",
         training_codes_settings,
         name="training_codes_settings",
+    ),
+    path(
+        "settings/training-groups/",
+        training_groups_settings,
+        name="training_groups_settings",
     ),
     path(
         "settings/kpi-thresholds/",
