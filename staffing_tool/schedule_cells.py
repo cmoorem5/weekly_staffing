@@ -104,6 +104,7 @@ _LEAVE_FAMILIES: dict[str, str] = {
 LEAVE_SPELLING_ALIASES: dict[str, str] = {
     "SM/AT": "AT",
     "M-LT": "LT",
+    "MLT": "LT",
     "MIL (LT)": "LT",
     "LOA (MIL)": "LOA",
     "PER": "LT",
