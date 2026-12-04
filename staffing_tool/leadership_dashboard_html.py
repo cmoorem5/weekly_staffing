@@ -379,17 +379,25 @@ function renderPeople() {
     return { b: r, v: (worked / capac) * 100, tip: worked + " of " + capac + " seat-shifts worked, " + ot + " on overtime" };
   });
   const fillSvg = hbars(fill, (it) => it.v.toFixed(1) + "%");
-  // Training and EDU.
-  const tr = ks.reduce((a, k) => a + k.tr, 0);
-  const edet = ks.filter((k) => k.edu);
-  const edu = ROLES.map((r, i) => edet.reduce((a, k) => a + k.edu[i], 0));
-  const eduRows = edet.length ? ROLES.map((r, i) => "<tr><td>" + r + '</td><td class="n">' + edu[i] + "</td></tr>").join("") + '<tr class="total"><td>Total</td><td class="n">' + edu.reduce((a, b) => a + b, 0) + "</td></tr>" : '<tr><td colspan="2">n/a, no person-level detail</td></tr>';
+  // Training by code, over weeks that have person detail.
+  const tdet = ks.filter((k) => k.trn), codes = {};
+  tdet.forEach((k) => Object.keys(k.trn).forEach((c) => {
+    if (!codes[c]) codes[c] = [0, 0, 0];
+    k.trn[c].forEach((n, i) => { codes[c][i] += n; });
+  }));
+  const names = Object.keys(codes).sort((a, b) => codes[b].reduce((x, y) => x + y, 0) - codes[a].reduce((x, y) => x + y, 0) || a.localeCompare(b));
+  const colTot = [0, 1, 2].map((i) => names.reduce((a, c) => a + codes[c][i], 0));
+  const grand = colTot.reduce((a, b) => a + b, 0);
+  const trRows = !tdet.length ? '<tr><td colspan="5">n/a, no person-level detail</td></tr>'
+    : !names.length ? '<tr><td colspan="5">No training in this range</td></tr>'
+    : names.map((c) => "<tr><td>" + esc(c) + "</td>" + codes[c].map((n) => '<td class="n">' + n + "</td>").join("") + '<td class="n">' + codes[c].reduce((a, b) => a + b, 0) + "</td></tr>").join("") +
+      '<tr class="total"><td>Total</td>' + colTot.map((n) => '<td class="n">' + n + "</td>").join("") + '<td class="n">' + grand + "</td></tr>";
   $("people-panels").innerHTML =
     "<div><h3>Shift exceptions by type</h3><div class='sub2'>" + lvTotal + " of " + seats + " seat-shifts (" + pc(lvTotal / seats) + ")</div>" + exc + "</div>" +
     "<div><h3>Fill rate by role</h3><div class='sub2'>seat-shifts worked over the weekly plan</div>" + fillSvg + "</div>" +
-    "<div><h3>Training and EDU days</h3><div class='sub2'>" + tr + " training shifts in range</div><table><tr><th>EDU days</th><th class='n'>People-days</th></tr>" + eduRows + "</table></div>";
-  const skipped = ks.length - det.length;
-  $("people-note").textContent = "Whole-week figures for all bases, so the base and shift filters do not apply. Exceptions are AT, LT, sick, leave of absence (including PFML), jury and bereavement. Role fill and EDU come from the person-level schedule" + (skipped ? ", so " + skipped + " week" + (skipped > 1 ? "s" : "") + " without it " + (skipped > 1 ? "are" : "is") + " left out" : "") + ". EDU is paid class time and is counted as training, not as an absence. Managers are not included.";
+    "<div><h3>Training by type</h3><div class='sub2'>" + (tdet.length ? grand + " people-days in range" : "no person-level detail") + '</div><div class="scroll"><table><tr><th>Code</th><th class="n">RN</th><th class="n">Medic</th><th class="n">EMT</th><th class="n">All</th></tr>' + trRows + "</table></div></div>";
+  const skipped = ks.length - Math.min(det.length, tdet.length);
+  $("people-note").textContent = "Whole-week figures for all bases, so the base and shift filters do not apply. Exceptions are AT, LT, sick, leave of absence (including PFML), jury and bereavement. Role fill and training come from the person-level schedule" + (skipped ? ", so " + skipped + " week" + (skipped > 1 ? "s" : "") + " without it " + (skipped > 1 ? "are" : "is") + " left out" : "") + ". Training is every training code on the schedule, counted as people-days (one person on one date), including codes added in Settings; EDU is paid class time and is grouped as one code, not counted as an absence. Managers are not included.";
 }
 
 function renderWeekly(days) {

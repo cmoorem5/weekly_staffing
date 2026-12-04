@@ -189,16 +189,19 @@ class LoaderAndCliTests(TempDbTestCase):
             s.add(person("2026-10-04", "2026-10-05", "RN", "staffed", cell="B2"))
             s.add(person("2026-10-04", "2026-10-06", "RN", "ot", cell="B3"))
             s.add(person("2026-10-04", "2026-10-07", "RN", "leave", "EDU (6H)", "B4"))
+            s.add(person("2026-10-04", "2026-10-08", "RN", "training", "SIM", "B5"))
+            s.add(person("2026-10-04", "2026-10-09", "MEDIC", "training", "SIM", "C5"))
         k = load_weekly_kpis(str(self.db_path), "2026-09-27")
         w1, w2 = k["weeks"]
         self.assertEqual(w1["lv"]["AT"], 3)
         self.assertEqual(w1["lv"]["LOA"], 3)  # PFML counts as LOA
         self.assertEqual(w1["tr"], 4)
         self.assertEqual(w1["rf"], [2, 0, 0])  # two RN seats worked or on OT
-        self.assertEqual(w1["edu"], [1, 0, 0])  # EDU counted though stored as leave
+        # Every training code, EDU included though stored as leave.
+        self.assertEqual(w1["trn"], {"EDU": [1, 0, 0], "SIM": [1, 1, 0]})
         self.assertEqual(w1["otr"], [5, 0, 0])
         self.assertIsNone(w2["rf"])  # no person detail: not zero
-        self.assertIsNone(w2["edu"])
+        self.assertIsNone(w2["trn"])
         self.assertEqual(k["capacity"], [84, 84, 49])
 
     def test_empty_database_has_no_weekly_kpis(self):

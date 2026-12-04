@@ -11,7 +11,6 @@ from sqlalchemy import create_engine
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from .edu_days import edu_days_by_week
 from .metrics import (
     BASE_DISPLAY_ORDER,
     ROLE_CAPACITY_PER_WEEK,
@@ -23,6 +22,7 @@ from .metrics import (
 )
 from .models import BaseConfig, WeeklyPersonShift, WeeklyStaffing
 from .report_data import load_trend_targets
+from .training_days import training_days_by_week
 
 
 def load_weekly_kpis(db_file: str, from_week: str) -> dict | None:
@@ -45,7 +45,7 @@ def load_weekly_kpis(db_file: str, from_week: str) -> dict | None:
             configs = session.query(BaseConfig).all()
             cov = coverages_by_week(session, [str(r.week_start) for r in rows])
             starts = [str(r.week_start) for r in rows]
-            edu = edu_days_by_week(session, starts)
+            trn = training_days_by_week(session, starts)
             fill = compute_role_fill_by_week(session, starts)
             has_detail = {
                 str(w)
@@ -75,10 +75,14 @@ def load_weekly_kpis(db_file: str, from_week: str) -> dict | None:
                             "BREV": int(row.leave_brev or 0),
                         },
                         "tr": int(row.training_shifts or 0),
-                        # EDU days [RN, Medic, EMT]; None without person detail.
-                        "edu": (
-                            [edu[w].get(r, 0) for r in ("RN", "MEDIC", "EMT")]
-                            if edu.get(w)
+                        # Training people-days by code, [RN, Medic, EMT] each;
+                        # None for a week without person detail.
+                        "trn": (
+                            {
+                                code: [roles.get(r, 0) for r in ("RN", "MEDIC", "EMT")]
+                                for code, roles in trn[w].items()
+                            }
+                            if trn.get(w) is not None
                             else None
                         ),
                         # Seats worked and OT shifts per role [RN, Medic, EMT].
