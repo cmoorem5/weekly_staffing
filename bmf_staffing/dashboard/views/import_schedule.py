@@ -152,6 +152,7 @@ def _build_import_preview_context(
         {
             "sheet": i.sheet,
             "cell": i.cell,
+            "person": i.person,
             "raw_value": i.raw_value,
             "message": i.message,
             "current_mapping": overrides.get((i.raw_value or "").strip().upper(), ""),
