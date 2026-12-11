@@ -116,6 +116,7 @@ Things that look like they should be simple but aren't, because real schedule wo
 - **Roles are RN, MEDIC, EMT only; Comms is ignored.** EMTs have no budget in the workbook, so their budget is set on the page (`set_budget`); an import never overwrites a field the workbook does not carry.
 - **Status wording is On target / Monitor / Action needed** (`status_label`: at or under budget to date, up to 10% over, more than 10% over). The thresholds are constants in `ot_spend.py`, not Settings -> KPI thresholds.
 - **Names stay on the staff page.** `OtPersonFy` shows only behind `?names=1`; the CSV and the HTML email report are role level and tests assert no names appear.
+- **The Staffing dashboard carries a role-level OT spend panel** (`_ot_spend_panel.html`, built by `views/ot_spend.ot_spend_panel()` for the HTML view only, not the CSV/Excel exports). It always shows the latest money FY on pay dates, independent of the schedule-FY filter above it, and says so in its header. Left off when no OT workbook has been imported.
 - Not built yet: PDF version, late call split, per-pay-date history before FY27 (the workbook has none; earlier years are annual totals only).
 
 ### Shortfall causes (why a vehicle was not staffed)

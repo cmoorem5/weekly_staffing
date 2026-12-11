@@ -1,0 +1,74 @@
+{% load static %}
+{% if ot_spend %}
+<div class="card bmf-card shadow-sm mt-3">
+  <div class="card-header bmf-card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span>Overtime spend, {{ ot_spend.fy_name }} to date
+      <span class="small text-muted fw-normal">through pay date {{ ot_spend.through|date:"M j" }} &middot; {{ ot_spend.paid_count }} of {{ ot_spend.total_count }} pay dates &middot; money fiscal year, not the schedule FY above</span></span>
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'ot_spend_report' %}?fy={{ ot_spend.fy }}">Full overtime report</a>
+  </div>
+  <div class="card-body">
+    <div class="row g-3">
+      <div class="col-12 col-lg-6">
+        <div class="small text-muted mb-1">Overtime paid per pay date (all overtime)</div>
+        <canvas id="otPanelChart" height="150"></canvas>
+      </div>
+      <div class="col-12 col-lg-6">
+        <div class="row g-2">
+          <div class="col-12">
+            <div class="border rounded p-2">
+              <span class="text-muted small">All roles, all overtime</span>
+              <span class="fs-5 fw-semibold ms-2">${{ ot_spend.total_ot|floatformat:"0g" }}</span>
+              <span class="small text-muted ms-2">latest pay date ${{ ot_spend.last_total|floatformat:"0g" }}</span>
+            </div>
+          </div>
+          {% for c in ot_spend.cards %}
+          <div class="col-12">
+            <div class="border rounded p-2">
+              <div class="d-flex justify-content-between align-items-baseline flex-wrap">
+                <span class="fw-semibold">{{ c.label }}</span>
+                <span class="small">
+                  {% if c.s.trend == "up" %}&#9650; up{% elif c.s.trend == "down" %}&#9660; down{% elif c.s.trend == "flat" %}&#9654; flat{% endif %}
+                  {% if c.s.trend_change is not None %}{% widthratio c.s.trend_change 1 100 as chg %}{{ chg|cut:"-" }}%{% endif %}
+                </span>
+              </div>
+              <div class="small">All overtime ${{ c.s.total_ot_to_date|floatformat:"0g" }}
+                {% if c.s.has_budget %}
+                  &middot; extra shift ${{ c.s.actual|floatformat:"0g" }} against ${{ c.s.status.budget_to_date|floatformat:"0g" }} budget to date
+                  (<strong>{% if c.s.status.over_under >= 0 %}${{ c.s.status.over_under|floatformat:"0g" }} over{% else %}${{ c.s.status.under_by|floatformat:"0g" }} under{% endif %}</strong>)
+                  <span class="badge text-bg-{% if c.s.status.label == 'On target' %}success{% elif c.s.status.label == 'Monitor' %}warning{% else %}danger{% endif %}">{{ c.s.status.label }}</span>
+                  <div class="text-muted">Projected year end ${{ c.s.status.projected_year_end|floatformat:"0g" }} of ${{ c.s.status.annual_budget|floatformat:"0g" }} budget</div>
+                {% else %}
+                  <span class="text-muted">&middot; no budget set</span>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    <p class="small text-muted mt-2 mb-0">Budget status compares extra-shift pay only, as the budget does. On target is at or under budget to date, Monitor is up to 10% over, Action needed is more than 10% over.</p>
+  </div>
+</div>
+{{ ot_spend.chart|json_script:"ot-panel-chart-data" }}
+{% if no_data %}<script src="{% static 'dashboard/vendor/chartjs/chart.umd.min.js' %}"></script>{% endif %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var el = document.getElementById("otPanelChart");
+  if (!el || typeof Chart === "undefined") { return; }
+  var d = JSON.parse(document.getElementById("ot-panel-chart-data").textContent);
+  var colors = {RN: "#2A4492", MEDIC: "#C12126", EMT: "#8A8896"};
+  new Chart(el, {
+    type: "bar",
+    data: {labels: d.labels, datasets: d.roles.map(function (r) {
+      return {label: r.label, data: r.values, backgroundColor: colors[r.key], stack: "ot"};
+    })},
+    options: {
+      responsive: true,
+      scales: {x: {stacked: true}, y: {stacked: true, ticks: {callback: function (v) { return "$" + (v / 1000) + "k"; }}}},
+      plugins: {tooltip: {callbacks: {label: function (c) { return c.dataset.label + ": $" + Math.round(c.parsed.y).toLocaleString(); }}}}
+    }
+  });
+});
+</script>
+{% endif %}

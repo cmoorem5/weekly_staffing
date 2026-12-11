@@ -84,7 +84,7 @@
         {% endif %}
         <div class="small mt-2">Direction (last 3 pay dates vs prior 3):
           <strong>{% if c.s.trend == "up" %}&#9650; up{% elif c.s.trend == "down" %}&#9660; down{% elif c.s.trend == "flat" %}&#9654; flat{% else %}needs 6 pay dates{% endif %}</strong>
-          {% if c.s.trend_change is not None %}({% widthratio c.s.trend_change 1 100 %}%){% endif %}
+          {% if c.s.trend_change is not None %}({% widthratio c.s.trend_change 1 100 as chg %}{{ chg|cut:"-" }}%){% endif %}
         </div>
       </div>
     </div>

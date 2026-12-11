@@ -53,6 +53,7 @@ from .dashboard_filters import (
     serialize_filters_query_from_parts,
 )
 from .helpers import DB_PATH, FY_AND_PAY_PERIOD_POLICY_NOTE, _ensure_db
+from .ot_spend import ot_spend_panel
 
 
 def _exception_type_key_map() -> dict[str, list[str]]:
@@ -841,6 +842,7 @@ def staffing_dashboard(request):
     except Http404 as exc:
         messages.error(request, str(exc))
         return redirect("home")
+    ctx["ot_spend"] = ot_spend_panel()
     return render(request, "dashboard/staffing_dashboard.html", ctx)
 
 

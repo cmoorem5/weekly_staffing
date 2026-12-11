@@ -224,3 +224,39 @@ def ot_spend_download_html(request):
         f'attachment; filename="overtime_spend_{fy_name(view.fy)}.html"'
     )
     return resp
+
+
+def ot_spend_panel() -> dict | None:
+    """Role-level OT spend for the Staffing dashboard: latest money FY, or None with no data."""
+    if not DB_PATH:
+        return None
+    with session_scope(DB_PATH) as session:
+        fys = known_fys(session)
+        if not fys:
+            return None
+        view = load_fy_view(session, fys[-1], "extra")
+    if not view.pay_rows:
+        return None
+    return {
+        "fy_name": fy_name(view.fy),
+        "fy": view.fy,
+        "through": view.latest_pay_date,
+        "paid_count": view.paid_count,
+        "total_count": view.total_count,
+        "total_ot": sum(s.total_ot_to_date for s in view.summaries.values()),
+        "last_total": view.pay_rows[-1].total,
+        "cards": [
+            {"role": r, "label": ROLE_LABELS[r], "s": view.summaries[r]} for r in ROLES
+        ],
+        "chart": {
+            "labels": [r.pay_date.strftime("%m/%d") for r in view.pay_rows],
+            "roles": [
+                {
+                    "key": r,
+                    "label": ROLE_LABELS[r],
+                    "values": [round(p.roles[r].total, 2) for p in view.pay_rows],
+                }
+                for r in ROLES
+            ],
+        },
+    }

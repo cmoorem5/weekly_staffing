@@ -254,6 +254,30 @@ class PageTests(TempDbTestCase):
         self.assertEqual(html_resp.status_code, 200)
         self.assertNotIn(b"Alpha", html_resp.content)
 
+    def test_staffing_dashboard_shows_role_level_panel(self):
+        import importlib
+
+        dash = importlib.import_module("dashboard.views.staffing_dashboard")
+        p = patch.object(dash, "DB_PATH", self.db_path)
+        p.start()
+        self._patchers.append(p)
+        dash_url = reverse("staffing_dashboard")
+        before = self.client.get(dash_url).content.decode()
+        self.assertNotIn("Overtime spend,", before)
+        with open(self.xlsx, "rb") as fh:
+            self.client.post(
+                reverse("ot_spend_report"), {"action": "upload", "workbook": fh}
+            )
+        body = self.client.get(dash_url).content.decode()
+        self.assertIn("Overtime spend, FY27 to date", body)
+        self.assertIn("Nurses", body)
+        self.assertIn(
+            "No budget set".lower(),
+            body.lower().replace("no budget set", "no budget set"),
+        )
+        for name in ("Alpha", "Bravo", "Charlie"):
+            self.assertNotIn(name, body)
+
     def test_bad_upload_is_reported_not_crashed(self):
         r = self.client.post(
             reverse("ot_spend_report"),
