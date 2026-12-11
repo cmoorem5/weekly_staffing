@@ -19,7 +19,7 @@ from staffing_tool.leadership_dashboard_html import build_html, build_parts
 from staffing_tool.leadership_ot import load_ot_spend
 from staffing_tool.ot_spend import OtWorkbook
 from staffing_tool.ot_spend_data import apply_workbook
-from tests._temp_db import TempDbTestCase
+from tests._temp_db import TempDbTestCase, dispose_temp_db
 
 PAY = [date(2026, 10, 2), date(2026, 10, 16), date(2026, 10, 30)]
 
@@ -97,6 +97,7 @@ class PageTests(unittest.TestCase):
             with session_scope(db) as s:
                 apply_workbook(s, workbook())
             ot = load_ot_spend(db)
+            dispose_temp_db(db)  # Windows cannot delete a file an engine holds
         page = build_html(self.payload(ot))
         self.assertIn("Overtime spend", page)
         self.assertIn("renderOtSpend", page)
