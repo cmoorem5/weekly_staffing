@@ -1,0 +1,223 @@
+{% extends "dashboard/base.html" %}
+{% load static %}
+{% block title %}Overtime spend{% endblock %}
+{% block content %}
+<h1 class="bmf-page-title">Overtime spend</h1>
+<p class="bmf-page-subtitle">
+  Overtime dollars paid per pay date for nurses, paramedics and EMTs, against budget. The fiscal year
+  here runs on <strong>pay dates</strong> (Oct 1 to Sep 30), the way payroll counts it. Each pay date pays
+  the two weeks that ended the Saturday before.
+</p>
+
+<form method="get" class="bmf-toolbar row g-3 align-items-end flex-wrap mt-3 no-print" aria-label="Overtime filters">
+  <div class="col-auto">
+    <label class="form-label mb-0" for="id_fy">Fiscal year</label>
+    <select name="fy" id="id_fy" class="form-select" onchange="this.form.submit()">
+      {% for v, label in fy_options %}<option value="{{ v }}"{% if v == fy %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-auto">
+    <label class="form-label mb-0" for="id_basis">Budget compared with</label>
+    <select name="basis" id="id_basis" class="form-select" onchange="this.form.submit()">
+      <option value="extra"{% if basis == "extra" %} selected{% endif %}>Extra-shift pay (as the budget tab does)</option>
+      <option value="total"{% if basis == "total" %} selected{% endif %}>All overtime paid</option>
+    </select>
+  </div>
+  <div class="col-auto">
+    <button class="btn btn-primary" type="submit">Update</button>
+  </div>
+  {% if has_data %}
+  <div class="col-auto d-flex gap-2">
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'ot_spend_export_csv' %}?fy={{ fy }}">Export CSV</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'ot_spend_download_html' %}?fy={{ fy }}&basis={{ basis }}">Email report (HTML)</a>
+  </div>
+  {% endif %}
+</form>
+
+<details class="card bmf-card mt-3 no-print"{% if not has_data %} open{% endif %}>
+  <summary class="card-header bmf-card-header" style="cursor:pointer;">Upload this pay period's workbook</summary>
+  <div class="card-body">
+    <form method="post" enctype="multipart/form-data" class="row g-2 align-items-end">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="upload">
+      <input type="hidden" name="fy" value="{{ fy }}">
+      <div class="col-auto"><input class="form-control" type="file" name="workbook" accept=".xlsx,.xlsm" required></div>
+      <div class="col-auto"><button class="btn btn-primary" type="submit">Import</button></div>
+      <div class="col-12 small text-muted">
+        Reads the "Extra pay by PP", "Over(Under) Extra Shift$" and "Extra Shift $" tabs. Uploading the same
+        file again changes nothing; a newer file adds the new pay date and updates the rest. A database
+        backup is taken before each import.
+      </div>
+    </form>
+  </div>
+</details>
+
+{% if not has_data %}
+<div class="bmf-empty-state my-4">
+  <h2 class="h5">No overtime data for {{ fy_name }} yet</h2>
+  <p class="text-muted mb-0">Upload the payroll workbook above to begin.</p>
+</div>
+{% else %}
+
+<p class="small text-muted mt-3 mb-2">
+  Through pay date <strong>{{ view.latest_pay_date|date:"M j, Y" }}</strong>
+  &middot; {{ view.paid_count }} of {{ view.total_count }} pay dates paid.
+</p>
+
+<div class="row g-3 mb-4">
+  {% for c in cards %}
+  <div class="col-md-4">
+    <div class="card bmf-card h-100">
+      <div class="card-body">
+        <div class="text-muted small">{{ c.label }}</div>
+        <div class="fs-4 fw-semibold">${{ c.s.actual|floatformat:"0g" }}</div>
+        <div class="small text-muted mb-2">{% if c.s.basis == "extra" %}extra-shift pay{% else %}all overtime{% endif %}, FY to date</div>
+        {% if c.s.has_budget %}
+          <div class="small">Budget to date ${{ c.s.status.budget_to_date|floatformat:"0g" }}
+            &middot; <strong>{% if c.s.status.over_under >= 0 %}${{ c.s.status.over_under|floatformat:"0g" }} over{% else %}${{ c.s.status.under_by|floatformat:"0g" }} under{% endif %}</strong></div>
+          <div class="small">Projected year end ${{ c.s.status.projected_year_end|floatformat:"0g" }} of ${{ c.s.status.annual_budget|floatformat:"0g" }}</div>
+          <div class="small">Left to spend: ${{ c.s.status.remaining_per_pay_date|floatformat:"0g" }} per remaining pay date</div>
+          <div class="mt-2"><span class="badge text-bg-{% if c.s.status.label == 'On target' %}success{% elif c.s.status.label == 'Monitor' %}warning{% else %}danger{% endif %}">{{ c.s.status.label }}</span>
+            <span class="small text-muted">{% widthratio c.s.status.pct_of_budget 1 100 %}% of budget to date</span></div>
+        {% else %}
+          <div class="small text-muted">No budget set. Spend only.</div>
+        {% endif %}
+        <div class="small mt-2">Direction (last 3 pay dates vs prior 3):
+          <strong>{% if c.s.trend == "up" %}&#9650; up{% elif c.s.trend == "down" %}&#9660; down{% elif c.s.trend == "flat" %}&#9654; flat{% else %}needs 6 pay dates{% endif %}</strong>
+          {% if c.s.trend_change is not None %}({% widthratio c.s.trend_change 1 100 %}%){% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="card bmf-card mb-4">
+  <div class="card-header bmf-card-header">Overtime paid per pay date</div>
+  <div class="card-body"><canvas id="otSpendChart" height="110"></canvas></div>
+</div>
+
+<div class="card bmf-card mb-4">
+  <div class="card-header bmf-card-header">Pay dates, with the OT shifts on the schedule for the weeks they paid</div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0">
+      <thead>
+        <tr><th>Pay date</th><th>Work period</th>
+          {% for r in cards %}<th class="text-end">{{ r.label }}</th>{% endfor %}
+          <th class="text-end">Total</th>
+          {% for r in cards %}<th class="text-end">{{ r.label }} $/OT shift</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+        {% for r in view.pay_rows %}
+        <tr>
+          <td>{{ r.pay_date|date:"M j" }}</td>
+          <td class="text-muted">{{ r.work_start|date:"M j" }} to {{ r.work_end|date:"M j" }}</td>
+          {% for k, rp in r.roles.items %}<td class="text-end">${{ rp.total|floatformat:"0g" }}</td>{% endfor %}
+          <td class="text-end fw-semibold">${{ r.total|floatformat:"0g" }}</td>
+          {% for k, rp in r.roles.items %}<td class="text-end">{% if rp.per_shift %}${{ rp.per_shift|floatformat:"0g" }} <span class="text-muted small">({{ rp.ot_shifts }})</span>{% else %}&mdash;{% endif %}</td>{% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card-footer small text-muted">
+    $/OT shift is dollars paid divided by the OT shifts on the imported schedule for the same two weeks (count in brackets).
+    Dollars include late call and other overtime, so treat it as a rough cost per shift until the late call split is available.
+    Blank means a week in that period has not been imported.
+  </div>
+</div>
+
+<div class="card bmf-card mb-4">
+  <div class="card-header bmf-card-header">Recent fiscal years, extra-shift pay</div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0">
+      <thead><tr><th>Fiscal year</th>
+        {% for c in cards %}<th class="text-end">{{ c.label }}</th><th class="text-end text-muted">Budget</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for h in view.history %}
+        <tr>
+          <td>{{ h.name }}{% if h.fy == fy %} <span class="text-muted small">to date</span>{% endif %}</td>
+          {% for role, d in h.roles.items %}
+            <td class="text-end">{% if d.extra_shift is not None %}${{ d.extra_shift|floatformat:"0g" }}{% else %}&mdash;{% endif %}</td>
+            <td class="text-end text-muted">{% if d.budget %}${{ d.budget|floatformat:"0g" }}{% else %}&mdash;{% endif %}</td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card-footer small text-muted">From the "Extra Shift $" tab. Earlier years are complete years, so compare them with this year's projected year end, not year to date.</div>
+</div>
+
+<details class="card bmf-card mb-4 no-print">
+  <summary class="card-header bmf-card-header" style="cursor:pointer;">Budgets for {{ fy_name }}</summary>
+  <div class="card-body">
+    <p class="small text-muted">Imported from the workbook when it carries them. Set or change one here, for example EMTs. Leave the per pay date figure blank to use the annual amount divided by the pay dates in the year.</p>
+    {% for c in cards %}
+    <form method="post" class="row g-2 align-items-end mb-2">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save_budget">
+      <input type="hidden" name="fy" value="{{ fy }}">
+      <input type="hidden" name="role" value="{{ c.role }}">
+      <div class="col-md-2 fw-semibold">{{ c.label }}</div>
+      <div class="col-md-3"><label class="form-label small mb-0">Annual</label>
+        <input class="form-control form-control-sm" name="annual" inputmode="decimal" value="{{ c.s.status.annual_budget|default_if_none:''|floatformat:'2' }}"></div>
+      <div class="col-md-3"><label class="form-label small mb-0">Per pay date</label>
+        <input class="form-control form-control-sm" name="biweekly" inputmode="decimal" placeholder="annual / {{ view.total_count }}"></div>
+      <div class="col-auto"><button class="btn btn-outline-primary btn-sm" type="submit">Save</button></div>
+    </form>
+    {% endfor %}
+  </div>
+</details>
+
+<div class="card bmf-card mb-4 no-print">
+  <div class="card-header bmf-card-header d-flex justify-content-between">
+    <span>Extra-shift pay by clinician (staff only)</span>
+    {% if show_names %}<a class="btn btn-outline-secondary btn-sm" href="?fy={{ fy }}&basis={{ basis }}">Hide names</a>
+    {% else %}<a class="btn btn-outline-secondary btn-sm" href="?fy={{ fy }}&basis={{ basis }}&names=1">Show names</a>{% endif %}
+  </div>
+  {% if show_names %}
+  <div class="table-responsive">
+    <table class="table table-sm mb-0">
+      <thead><tr><th>Clinician</th><th>Role</th><th class="text-end">{{ fy_name }} to date</th></tr></thead>
+      <tbody>
+        {% for p in people %}<tr><td>{{ p.person }}</td><td>{{ p.role }}</td><td class="text-end">${{ p.amount|floatformat:"0g" }}</td></tr>
+        {% empty %}<tr><td colspan="3" class="text-muted">No per-person amounts for this year.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card-footer small text-muted">Names appear only on this screen. The CSV and the email report are role level.</div>
+  {% else %}
+  <div class="card-body small text-muted">Hidden by default. Names never go into the CSV or the email report.</div>
+  {% endif %}
+</div>
+
+{{ chart|json_script:"ot-spend-chart-data" }}
+<script src="{% static 'dashboard/vendor/chartjs/chart.umd.min.js' %}"></script>
+<script>
+(function () {
+  var d = JSON.parse(document.getElementById("ot-spend-chart-data").textContent);
+  var colors = {RN: "#2A4492", MEDIC: "#C12126", EMT: "#8A8896"};
+  new Chart(document.getElementById("otSpendChart"), {
+    type: "bar",
+    data: {
+      labels: d.labels,
+      datasets: d.roles.map(function (r) {
+        return {label: r.label, data: r.values, backgroundColor: colors[r.key], stack: "ot"};
+      })
+    },
+    options: {
+      responsive: true,
+      scales: {
+        x: {stacked: true, title: {display: true, text: "Pay date"}},
+        y: {stacked: true, ticks: {callback: function (v) { return "$" + (v / 1000) + "k"; }}}
+      },
+      plugins: {tooltip: {callbacks: {label: function (c) {
+        return c.dataset.label + ": $" + Math.round(c.parsed.y).toLocaleString();
+      }}}}
+    }
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

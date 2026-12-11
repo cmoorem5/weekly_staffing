@@ -539,3 +539,57 @@ class WeeklyStaffingDetail(Base):
 
     def __repr__(self) -> str:
         return f"WeeklyStaffingDetail(week={self.week_start!r}, vehicle={self.vehicle_id!r}, {self.position}={self.value!r})"
+
+
+class OtPayPeriod(Base):
+    """Total overtime dollars paid on one pay date for one role (RN/MEDIC/EMT).
+
+    One row per (pay_date, role), taken from the payroll workbook's "Extra pay
+    by PP" tab. ``total_amount`` is all overtime (late call plus extra shift);
+    the split is not on that tab. The work period a pay date covers is derived
+    (``ot_spend.work_period_for_pay_date``), not stored.
+    """
+
+    __tablename__ = "ot_pay_periods"
+    __table_args__ = (UniqueConstraint("pay_date", "role", name="uq_ot_pay_period"),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    pay_date = Column(String(10), nullable=False, index=True)
+    role = Column(String(16), nullable=False)
+    total_amount = Column(Float, nullable=False, default=0.0)
+    updated_at = Column(String(32), nullable=True)
+
+
+class OtBudget(Base):
+    """Extra-shift budget for one role and fiscal year (FY label = year of FY end).
+
+    ``biweekly_amount`` is per pay date; ``annual_amount`` is the full year.
+    Either may be NULL (EMTs have no budget until one is set).
+    """
+
+    __tablename__ = "ot_budgets"
+    __table_args__ = (UniqueConstraint("fy", "role", name="uq_ot_budget"),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    fy = Column(Integer, nullable=False)
+    role = Column(String(16), nullable=False)
+    annual_amount = Column(Float, nullable=True)
+    biweekly_amount = Column(Float, nullable=True)
+    updated_at = Column(String(32), nullable=True)
+
+
+class OtPersonFy(Base):
+    """Extra-shift dollars per person per fiscal year (staff-only drill-down).
+
+    From the workbook's "Extra Shift $" tab. Never included in a sent report.
+    The role total for a year is the sum of these rows.
+    """
+
+    __tablename__ = "ot_person_fy"
+    __table_args__ = (UniqueConstraint("fy", "role", "person", name="uq_ot_person_fy"),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    fy = Column(Integer, nullable=False)
+    role = Column(String(16), nullable=False)
+    person = Column(String(128), nullable=False)
+    amount = Column(Float, nullable=False, default=0.0)

@@ -13,6 +13,7 @@ from .manager_shifts import (
     manager_shifts_export_xlsx,
 )
 from .monthly_report import monthly_report
+from .ot_spend import ot_spend_download_html, ot_spend_export_csv, ot_spend_report
 from .person_ops import person_ops_export_csv, person_ops_report
 from .quarterly_staffing_report import quarterly_staffing_report
 from .reports import reports_index
@@ -68,6 +69,9 @@ __all__ = [
     "manager_shifts_export_csv",
     "manager_shifts_export_xlsx",
     "monthly_report",
+    "ot_spend_download_html",
+    "ot_spend_export_csv",
+    "ot_spend_report",
     "person_ops_export_csv",
     "person_ops_report",
     "quarterly_staffing_report",
