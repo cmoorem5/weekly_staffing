@@ -28,6 +28,9 @@ from .views import (
     manager_shifts_export_csv,
     manager_shifts_export_xlsx,
     monthly_report,
+    ot_spend_download_html,
+    ot_spend_export_csv,
+    ot_spend_report,
     person_ops_export_csv,
     person_ops_report,
     quarterly_staffing_report,
@@ -197,6 +200,17 @@ urlpatterns = [
         "ops/exceptions/export.csv",
         staff_exceptions_export_csv,
         name="staff_exceptions_export_csv",
+    ),
+    path("reports/overtime-spend/", ot_spend_report, name="ot_spend_report"),
+    path(
+        "reports/overtime-spend/export.csv",
+        ot_spend_export_csv,
+        name="ot_spend_export_csv",
+    ),
+    path(
+        "reports/overtime-spend/report.html",
+        ot_spend_download_html,
+        name="ot_spend_download_html",
     ),
     path("ops/training/", training_summary_report, name="training_summary_report"),
     path(

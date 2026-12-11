@@ -145,6 +145,28 @@
 </div>
 {% endif %}
 
+{% if summary.training_events %}
+<div class="card bmf-card mb-4">
+  <div class="card-header bmf-card-header">Training attended ({{ summary.training_count }})</div>
+  <div class="card-body p-0">
+    <table class="table table-sm mb-0">
+      <thead>
+        <tr><th>Training</th><th>Count</th><th>Dates</th></tr>
+      </thead>
+      <tbody>
+        {% for code, dates in summary.training_events.items %}
+        <tr>
+          <td>{{ code }}</td>
+          <td>{{ dates|length }}</td>
+          <td class="small">{{ dates|join:", " }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
 <h2 class="bmf-section-title">Shift detail ({{ detail_count }})</h2>
 {% if detail_rows %}
 <div class="table-responsive">

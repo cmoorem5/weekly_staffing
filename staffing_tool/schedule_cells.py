@@ -115,6 +115,7 @@ def is_education_value(text: str) -> bool:
 LEAVE_SPELLING_ALIASES: dict[str, str] = {
     "SM/AT": "AT",
     "M-LT": "LT",
+    "MLT": "LT",
     "MIL (LT)": "LT",
     "LOA (MIL)": "LOA",
     "PER": "LT",

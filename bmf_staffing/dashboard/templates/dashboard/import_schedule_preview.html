@@ -178,13 +178,16 @@
       <div class="table-responsive">
         <table class="table table-sm align-middle mb-0 bg-white">
           <thead>
-            <tr><th>Sheet</th><th>Cell</th><th>Raw value</th><th>Map to</th><th>Message</th></tr>
+            <tr><th>Sheet</th><th>Person</th><th>Raw value</th><th>Map to</th><th>Message</th></tr>
           </thead>
           <tbody>
             {% for issue in unknown_units %}
             <tr>
               <td>{{ issue.sheet }}</td>
-              <td>{{ issue.cell }}</td>
+              <td>
+                {% if issue.person %}{{ issue.person }}{% else %}{{ issue.cell }}{% endif %}
+                {% if issue.person %}<div class="small text-muted">{{ issue.cell }}</div>{% endif %}
+              </td>
               <td><code>{{ issue.raw_value }}</code></td>
               <td>
                 <input type="hidden" name="raw_{{ forloop.counter0 }}" value="{{ issue.raw_value }}">

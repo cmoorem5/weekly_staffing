@@ -41,6 +41,7 @@ ENUMERATED_LEAVE_SPELLINGS: dict[str, str] = {
     "AT12/SHIFT": "AT",
     "LT8": "LT",
     "M-LT": "LT",
+    "MLT": "LT",
     "MIL (LT)": "LT",
     "LOA (MIL)": "LOA",
     "PER": "LT",

@@ -153,6 +153,18 @@ def reports_index(request):
             "open_qs": "",
             "exports": [],
         },
+        {
+            "group": "leadership",
+            "title": "Overtime spend",
+            "description": (
+                "Overtime dollars paid per pay date for nurses, paramedics and EMTs, "
+                "budget to date with a year-end projection, and recent fiscal years. "
+                "Role level only; upload the payroll workbook each pay period."
+            ),
+            "open_url_name": "ot_spend_report",
+            "open_qs": "",
+            "exports": [],
+        },
     ]
 
     report_sections = [

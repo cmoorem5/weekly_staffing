@@ -444,6 +444,7 @@ def _parse_grid(
                             f"Unknown unit code '{text}' (base '{base_code}') "
                             f"for role {role}."
                         ),
+                        person=" / ".join(person_displays),
                     )
                 )
                 continue

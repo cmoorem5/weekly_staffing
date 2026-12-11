@@ -124,6 +124,18 @@ Things that look like they should be simple but aren't, because real schedule wo
 - **Fatigue columns** (`hours_since_prev_shift`, `consecutive_days`) come from `_fatigue_by_row`, which walks each person's worked shifts in start-time order (not row order) and reads `FATIGUE_LOOKBACK_DAYS` (7) before the range.
 - Shift start/end come from `BASE_SHIFT_TIMES` by base and day/night (Bedford/Plymouth 0700/1900, Lawrence 0900/2100, Mansfield/Manchester 1100/2300 day only), mirroring `crew_hub/shifts.py`; `UNIT_SHIFT_TIMES` overrides by unit (`G9B` 0900-2100; `GR2`/`NG2` follow Bedford). `ends_next_day` is derived from end < start. Keep the two tables in step if a base's hours change.
 
+### Overtime spend (payroll dollars per pay date)
+
+`staffing_tool/ot_spend.py` (parse + math, pure), `ot_spend_data.py` (SQLAlchemy storage and the page numbers), `ot_spend_report.py` (HTML for sending) back `dashboard/views/ot_spend.py` and `ot_spend.html` (Reports sidebar -> Overtime spend). Tables `ot_pay_periods`, `ot_budgets`, `ot_person_fy` in `staffing.db` (created by `create_all`, no migration). Input is the payroll workbook uploaded on the page each pay period (backup first; re-upload is idempotent). Tests: `tests/test_ot_spend.py`.
+
+- **The money fiscal year runs on pay dates, Oct 1 to Sep 30** (`fy_for_pay_date`), not the schedule FY. FY27 = 26 pay dates from 2026-10-02. The budget tab counts the same way: budget to date = pay dates paid x the per-pay-date budget.
+- **A pay date pays the 14 days that ended the Saturday 6 days before it** (`work_period_for_pay_date`). Only used to line dollars up against the weekly OT shift counts (`role_ot_totals` over the two Sunday weeks); a period with either week missing shows blank, never zero. Derived, not stored.
+- **Two actuals, on purpose.** "Extra pay by PP" is *all* overtime (late call plus extra shift) per pay date, per role; "Extra Shift $" per person is extra shift only, and its sums are what the budget tab compares with. The budget tracker defaults to extra-shift actuals (`basis=extra`) and says so; `basis=total` compares all overtime. Per-pay-date extra shift is not in the workbook yet: when the late call vs extra shift sheet arrives, add the columns to `OtPayPeriod` rather than reinterpreting `total_amount`.
+- **Roles are RN, MEDIC, EMT only; Comms is ignored.** EMTs have no budget in the workbook, so their budget is set on the page (`set_budget`); an import never overwrites a field the workbook does not carry.
+- **Status wording is On target / Monitor / Action needed** (`status_label`: at or under budget to date, up to 10% over, more than 10% over). The thresholds are constants in `ot_spend.py`, not Settings -> KPI thresholds.
+- **Names stay on the staff page.** `OtPersonFy` shows only behind `?names=1`; the CSV and the HTML email report are role level and tests assert no names appear.
+- Not built yet: PDF version, late call split, per-pay-date history before FY27 (the workbook has none; earlier years are annual totals only).
+
 ### Shortfall causes (why a vehicle was not staffed)
 
 `staffing_tool/shortfall.py` (pure calculation plus one DB read, no Django) backs `scripts/shortfall_causes.py`. For every planned RW/GR vehicle-day that was not staffed it says **No crew** (RN and/or Medic missing), **No operator** (Pilot on RW, EMT on GR), or both. It reads only the stored `WeeklyOpsViewAssignment` rows, so it needs no schema change or re-import and covers every imported week.

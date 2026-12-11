@@ -33,6 +33,8 @@ class PersonOpsSummary:
     leave_counts: dict[str, int] = field(default_factory=dict)
     leave_total: int = 0
     training_count: int = 0
+    # Training code (as written on the schedule) -> dates attended, sorted.
+    training_events: dict[str, list[str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -259,6 +261,7 @@ def load_person_ops_summary(
 
     rows = load_person_ops_detail(db_path, person, date_start, date_end, role=role)
     leave_counts: dict[str, int] = defaultdict(int)
+    training_dates: dict[str, list[str]] = defaultdict(list)
 
     for row in rows:
         if row.event_type == "leave":
@@ -267,6 +270,8 @@ def load_person_ops_summary(
             summary.leave_total += 1
         elif row.event_type == "training":
             summary.training_count += 1
+            code = (row.raw_value or "").strip().upper() or "Training"
+            training_dates[code].append(row.shift_date)
         elif row.event_type == "ot":
             summary.ot_count += 1
             summary.staffed_count += 1
@@ -285,4 +290,7 @@ def load_person_ops_summary(
     if rw_gr_total > 0:
         summary.rw_pct = round(100.0 * summary.rw_count / rw_gr_total, 1)
     summary.leave_counts = dict(sorted(leave_counts.items()))
+    summary.training_events = {
+        code: sorted(dates) for code, dates in sorted(training_dates.items())
+    }
     return summary

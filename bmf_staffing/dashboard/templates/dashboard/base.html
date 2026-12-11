@@ -558,10 +558,11 @@
           <a class="bmf-side-link bmf-side-child{% if url_name == 'staff_exceptions_report' %} active{% endif %}" href="{% url 'staff_exceptions_report' %}">Staff exceptions</a>
           <a class="bmf-side-link bmf-side-child{% if url_name == 'training_summary_report' %} active{% endif %}" href="{% url 'training_summary_report' %}">Training summary</a>
         </details>
-        <details class="bmf-side-sub"{% if url_name == 'daily_export' or url_name == 'hours_report' %} open{% endif %}>
+        <details class="bmf-side-sub"{% if url_name == 'daily_export' or url_name == 'hours_report' or url_name == 'ot_spend_report' %} open{% endif %}>
           <summary class="bmf-side-link">Data and hours</summary>
           <a class="bmf-side-link bmf-side-child{% if url_name == 'daily_export' %} active{% endif %}" href="{% url 'daily_export' %}">Daily export</a>
           <a class="bmf-side-link bmf-side-child{% if url_name == 'hours_report' %} active{% endif %}" href="{% url 'crew_hub:hours_report' %}">Hours / payroll</a>
+          <a class="bmf-side-link bmf-side-child{% if url_name == 'ot_spend_report' %} active{% endif %}" href="{% url 'ot_spend_report' %}">Overtime spend</a>
         </details>
 
         <div class="bmf-side-group">Data</div>
