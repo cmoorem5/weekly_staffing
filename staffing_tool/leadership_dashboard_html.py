@@ -109,6 +109,14 @@ _BODY = r"""<div class="wrap">
   <p class="note">Same figures as the weekly and monthly reports. These are whole-week figures, so the shift filter does not apply.</p>
 </section>
 
+<section class="panel" id="ots-card">
+  <h2>Overtime spend</h2>
+  <div class="kpis" id="ots-kpis"></div>
+  <div class="legend" id="ots-legend"></div>
+  <div id="ots-chart"></div>
+  <p class="note" id="ots-note"></p>
+</section>
+
 <section class="panel" id="base-card">
   <h2>Coverage by base</h2>
   <div class="grid2" id="base-panels"></div>
@@ -311,6 +319,54 @@ function renderTrends() {
     lineChart("Shift exception %", sub("Shift Exception %", "\u2264"), ks.map((k) => ({ w: k.w, v: k.exc * 100 })), tg["Shift Exception %"]);
 }
 
+function money(n) { return "$" + nf(Math.round(n)); }
+function renderOtSpend() {
+  const card = $("ots-card"), o = DATA.ot;
+  if (!o) { card.style.display = "none"; return; }
+  card.style.display = "";
+  const cls = { "On target": "ok", "Monitor": "watch", "Action needed": "act" };
+  const arrow = { up: "▲ up", down: "▼ down", flat: "▶ flat" };
+  const scope = o.fy_name + " to date, through pay date " + o.pay_dates[o.pay_dates.length - 1] + ". Not affected by the date filters.";
+  let tiles = tile("All roles, all overtime", money(o.total), "latest pay date " + money(o.last_total) + "; " + o.paid + " of " + o.total_count + " pay dates paid", null, scope);
+  o.roles.forEach((r) => {
+    let sub, st = null;
+    if (r.has_budget) {
+      sub = (r.basis === "extra" ? "extra shift " : "all overtime ") + money(r.actual) + " against " + money(r.budget_to_date) + " budget to date (" + (r.over_under >= 0 ? money(r.over_under) + " over" : money(-r.over_under) + " under") + ")<br>projected year end " + money(r.projected) + " of " + money(r.annual) + " budget";
+      st = r.label_status ? [r.label_status, cls[r.label_status]] : null;
+    } else {
+      sub = "no budget set";
+    }
+    const dir = arrow[r.trend] ? "last 3 pay dates " + arrow[r.trend] + (r.trend_pct != null ? " " + Math.abs(r.trend_pct) + "%" : "") : "";
+    tiles += tile(r.label, money(r.total_ot), sub, st, dir);
+  });
+  $("ots-kpis").innerHTML = tiles;
+  const colors = ["var(--series-1)", "var(--series-2)", "#8a8896"];
+  $("ots-legend").innerHTML = o.roles.map((r, i) => '<span><i style="background:' + colors[i] + '"></i>' + esc(r.label) + "</span>").join("");
+  const W = 900, H = 260, L = 56, R = 12, T = 16, B = 30, n = o.pay_dates.length;
+  const totals = o.pay_dates.map((_, i) => o.roles.reduce((a, r) => a + r.series[i], 0));
+  const step = Math.ceil(Math.max(...totals) / 4 / 5000) * 5000 || 5000, top = step * 4;
+  const slot = (W - L - R) / n, bw = Math.min(60, slot * 0.62);
+  const y = (v) => T + (H - T - B) * (1 - v / top);
+  let svg = '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="Overtime paid per pay date by role">';
+  for (let v = 0; v <= top; v += step) svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#e6eaee"/><text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" font-size="11" text-anchor="end" fill="#5b6673">$' + nf(v / 1000) + "k</text>";
+  o.pay_dates.forEach((d, i) => {
+    const cx = L + slot * i + (slot - bw) / 2;
+    let acc = 0;
+    const tip = esc("Pay date " + d + "|Total " + money(totals[i]) + "|" + o.roles.map((r) => r.label + " " + money(r.series[i])).join(", "));
+    svg += '<g class="bar" data-tip="' + tip + '">';
+    o.roles.forEach((r, k) => {
+      const v = r.series[i];
+      svg += '<rect x="' + cx + '" y="' + y(acc + v) + '" width="' + bw + '" height="' + Math.max(0, y(acc) - y(acc + v)) + '" fill="' + colors[k] + '"/>';
+      acc += v;
+    });
+    svg += '<rect x="' + cx + '" y="' + T + '" width="' + bw + '" height="' + (H - T - B) + '" fill="transparent"/></g>' +
+      '<text x="' + (cx + bw / 2) + '" y="' + (y(acc) - 5) + '" class="halo" font-size="11" font-weight="600" text-anchor="middle">' + money(acc) + "</text>" +
+      '<text x="' + (cx + bw / 2) + '" y="' + (H - 10) + '" font-size="11" text-anchor="middle" fill="#5b6673">' + d.slice(5).replace("-", "/") + "</text>";
+  });
+  $("ots-chart").innerHTML = svg + "</svg>";
+  $("ots-note").textContent = "Dollars paid per pay date, all overtime (late call and extra shift together), by role. Budget status compares extra-shift pay only, as the budget does: On target is at or under budget to date, Monitor is up to 10% over, Action needed is more than 10% over. Fiscal year runs on pay dates, October 1 to September 30. Role level only.";
+}
+
 function renderBases() {
   const card = $("base-card"), ks = kpiWeeks();
   if (!ks.length) { card.style.display = "none"; return; }
@@ -497,7 +553,7 @@ function renderNotes(days) {
 function render() {
   const days = rangeDays();
   renderKpis(days); renderChart(days); renderWeekly(days); renderSeats(days); renderOt(days); renderDaily(days); renderNotes(days);
-  renderTrends(); renderBases(); renderPeople(); bindTips();
+  renderTrends(); renderOtSpend(); renderBases(); renderPeople(); bindTips();
 }
 
 (function init() {

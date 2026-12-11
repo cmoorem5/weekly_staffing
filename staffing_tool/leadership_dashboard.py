@@ -32,6 +32,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from .leadership_kpis import load_weekly_kpis
+from .leadership_ot import load_ot_spend
 from .metrics import (
     BASE_DISPLAY_ORDER,
     CURRENT_DEFINITIONS_FROM_WEEK,
@@ -195,6 +196,8 @@ def load_dashboard_data(
             src.close()
         # Weekly KPI series use the shared metrics code (SQLAlchemy) on the copy.
         payload["kpis"] = load_weekly_kpis(str(copy), from_week)
+        # Role-level overtime dollars (money FY on pay dates); None before any import.
+        payload["ot"] = load_ot_spend(str(copy))
         return payload
 
 
