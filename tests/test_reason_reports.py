@@ -51,8 +51,8 @@ class ReasonRowTests(unittest.TestCase):
         rows = reason_table_rows(find_shortfalls(roles, [DAY]))
         by_label = {r[0]: r[1:] for r in rows}
         self.assertEqual(by_label["Short vehicle-days"], ["1", "1"])
-        self.assertEqual(by_label["Short a pilot"], ["1", "—"])
-        self.assertEqual(by_label["Short an EMT"], ["—", "1"])
+        self.assertEqual(by_label["Short a pilot"], ["1", "n/a"])
+        self.assertEqual(by_label["Short an EMT"], ["n/a", "1"])
         self.assertEqual(by_label["Short a nurse"], ["0", "1"])
 
     def test_rows_never_carry_corrected_by_hand_wording(self):
@@ -61,8 +61,16 @@ class ReasonRowTests(unittest.TestCase):
         rows = reason_table_rows(find_shortfalls(roles, [DAY]))
         self.assertNotIn("corrected", " ".join(r[0] for r in rows).lower())
 
-    def test_html_block_has_the_headers_and_no_footnote(self):
+    def test_fully_staffed_window_says_so_in_one_sentence(self):
         rows = reason_table_rows(find_shortfalls(_all_staffed(DAY), [DAY]))
+        html = rh.reasons_block(rows)
+        self.assertIn("Every planned vehicle-day was staffed.", html)
+        self.assertNotIn("<table", html)  # no table of zeros
+
+    def test_html_block_has_the_headers_and_no_footnote(self):
+        roles = _all_staffed(DAY)
+        roles[(DAY, "D9L")] = {"RN", "Medic"}  # rotor wing, no pilot
+        rows = reason_table_rows(find_shortfalls(roles, [DAY]))
         html = rh.reasons_block(rows)
         self.assertIn("WHY COVERAGE FELL SHORT", html)
         self.assertIn("Rotor wing", html)
@@ -132,7 +140,7 @@ class WeeklyReportTests(TempDbTestCase):
         self.assertEqual(shares["Bedford"], "58.3%")
         self.assertEqual(shares["Lawrence"], "16.7%")
         self.assertEqual(shares["Mansfield"], "25.0%")
-        self.assertEqual(shares["Manchester"], "—")
+        self.assertEqual(shares["Manchester"], "n/a")
 
     def test_weekly_html_includes_the_block_and_share_header(self):
         import os

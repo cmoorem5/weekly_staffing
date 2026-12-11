@@ -9,7 +9,7 @@ from staffing_tool.hire_dates import (
     parse_hire_date,
     parse_hire_date_csv,
 )
-from staffing_tool.models import KpiThreshold
+from staffing_tool.models import KpiThreshold, TrainingGroup
 from staffing_tool.models import StaffRosterEntry as SaStaffRosterEntry
 from staffing_tool.staff_roster import (
     add_roster_entries,
@@ -21,6 +21,11 @@ from staffing_tool.staff_roster import (
     suggest_roster_imports,
 )
 from staffing_tool.timeutil import utc_now_iso as _utc_now_iso
+from staffing_tool.training_days import (
+    clean_group_name,
+    load_training_groups,
+    training_codes_seen,
+)
 
 from ..forms import (
     PERCENT_KPI_METRICS,
@@ -137,6 +142,15 @@ def settings_index(request):
                 if training_code_count
                 else "built-ins only"
             ),
+        },
+        {
+            "title": "Training groups",
+            "description": (
+                "Combine spelling variants of one class (AUDIO and AUDIO TEST) "
+                "under a single name in the dashboard's training table."
+            ),
+            "url_name": "training_groups_settings",
+            "meta": "dashboard reporting",
         },
         {
             "title": "KPI thresholds",
@@ -267,6 +281,54 @@ def training_codes_settings(request):
         request,
         "dashboard/training_codes.html",
         {"codes": codes, "add_form": add_form},
+    )
+
+
+def training_groups_settings(request):
+    """Combine spelling variants of a training class under one group name."""
+    _ensure_db()
+    if request.method == "POST":
+        with session_scope(DB_PATH) as session:
+            existing = {g.code: g for g in session.query(TrainingGroup).all()}
+            changed = 0
+            # One spelling per group name, whatever case it was typed in.
+            canon = {g.group_name.upper(): g.group_name for g in existing.values()}
+            for key, code in request.POST.items():
+                if not key.startswith("code_"):
+                    continue
+                code = code.strip().upper()
+                name = clean_group_name(request.POST.get("group_" + key[5:], ""))
+                row = existing.get(code)
+                if name:
+                    name = canon.setdefault(name.upper(), name)
+                if name and name != code:
+                    if row is None:
+                        session.add(TrainingGroup(code=code, group_name=name))
+                        changed += 1
+                    elif row.group_name != name:
+                        row.group_name = name
+                        changed += 1
+                elif row is not None:
+                    session.delete(row)
+                    changed += 1
+        messages.success(
+            request,
+            f"Saved training groups ({changed} change{'s' if changed != 1 else ''}).",
+        )
+        return redirect("training_groups_settings")
+
+    with session_scope(DB_PATH) as session:
+        seen = training_codes_seen(session)
+        groups = load_training_groups(session)
+    rows = [
+        {"i": i, "code": code, "total": total, "group": groups.get(code.upper(), "")}
+        for i, (code, total) in enumerate(seen)
+    ]
+    names = sorted({g for g in groups.values()})
+    return render(
+        request,
+        "dashboard/training_groups.html",
+        {"rows": rows, "group_names": names, "n_groups": len(names)},
     )
 
 

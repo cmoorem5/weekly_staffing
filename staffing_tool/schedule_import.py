@@ -62,6 +62,7 @@ from .schedule_cells import (  # noqa: F401
     _normalize_cell_value,
     _split_unit_suffix,
     classify_leave_value,
+    is_education_value,
     is_ignored_unit_value,
 )
 from .schedule_grid import (  # noqa: F401

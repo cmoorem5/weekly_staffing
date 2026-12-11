@@ -166,10 +166,10 @@ class ReportPathConsistencyTests(TempDbTestCase):
         self.assertEqual(
             W._ot_rows(legacy),
             [
-                ["RN", "—", "—", "4"],
-                ["Paramedic", "—", "—", "3"],
-                ["EMT", "—", "—", "2"],
-                ["Total", "—", "—", "9"],
+                ["RN", "n/a", "n/a", "4"],
+                ["Paramedic", "n/a", "n/a", "3"],
+                ["EMT", "n/a", "n/a", "2"],
+                ["Total", "n/a", "n/a", "9"],
             ],
         )
         split = W.load_week_report_data(self.db_path, "2025-12-14")

@@ -6,6 +6,7 @@ from .daily_export import daily_export_csv, daily_export_page, daily_export_xlsx
 from .home import home
 from .import_review import import_review
 from .import_schedule import import_schedule, import_schedule_manager_export_xlsx
+from .leadership_dashboard import leadership_dashboard
 from .manager_shifts import (
     manager_requirement_save,
     manager_shifts,
@@ -23,6 +24,7 @@ from .settings_views import (
     settings_index,
     staff_roster_settings,
     training_codes_settings,
+    training_groups_settings,
 )
 from .shift_mix import shift_mix_export_csv, shift_mix_export_xlsx, shift_mix_report
 from .staff_exceptions import staff_exceptions_export_csv, staff_exceptions_report
@@ -68,6 +70,7 @@ __all__ = [
     "manager_shifts",
     "manager_shifts_export_csv",
     "manager_shifts_export_xlsx",
+    "leadership_dashboard",
     "monthly_report",
     "ot_spend_download_html",
     "ot_spend_export_csv",
@@ -87,6 +90,7 @@ __all__ = [
     "staff_exceptions_export_csv",
     "staff_exceptions_report",
     "training_codes_settings",
+    "training_groups_settings",
     "staffing_dashboard",
     "staffing_dashboard_export_csv",
     "staffing_dashboard_export_xlsx",

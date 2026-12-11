@@ -537,7 +537,7 @@ def reason_table_rows(result: ShortfallResult | None) -> list[list[str]]:
     """
     if result is None or not result.days_analyzed:
         return []
-    em = "\u2014"
+    em = "n/a"
     by_type = {
         svc: reason_counts(s for s in result.shortfalls if s.service_type == svc)
         for svc in ("RW", "GR")

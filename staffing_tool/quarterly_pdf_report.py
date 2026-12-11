@@ -55,7 +55,7 @@ from staffing_tool.shortfall import (
     reason_table_rows,
 )
 
-EM = "\u2014"
+EM = "n/a"
 BASE_ORDER = BASE_DISPLAY_ORDER
 RN_PER_WEEK = ROLE_CAPACITY_PER_WEEK["RN"]
 MEDIC_PER_WEEK = ROLE_CAPACITY_PER_WEEK["MEDIC"]
@@ -202,7 +202,6 @@ def load_window_report_data(
             )
 
         base_configs = session.query(BaseConfig).all()
-        cfg_by_name = {b.base_name: b for b in base_configs}
         metrics_list = []
         weekly_trend: list[tuple[str, float, float, float]] = []
         weekly_detail: list[tuple[str, str, str, str]] = []
@@ -212,6 +211,7 @@ def load_window_report_data(
         ot_rn = ot_medic = ot_emt = 0
         base_rw: dict[str, int] = {b: 0 for b in BASE_ORDER}
         base_gr: dict[str, int] = {b: 0 for b in BASE_ORDER}
+        base_rw_plan: dict[str, int] = {b: 0 for b in BASE_ORDER}
 
         rows_by_week = {
             str(r.week_start): r
@@ -275,6 +275,8 @@ def load_window_report_data(
                 m = bm.get(base, {})
                 base_rw[base] += int(m.get("rw_staffed", 0))
                 base_gr[base] += int(m.get("gr_staffed", 0))
+                # Net plan: an aircraft out of service comes off that week's plan.
+                base_rw_plan[base] += int(m.get("rw_planned", 0))
 
         rollups = compute_period_rollups(metrics_list)
         if rollups is None:
@@ -332,8 +334,7 @@ def load_window_report_data(
         # per-base plan.
         gr_total = sum(base_gr.get(b, 0) for b in BASE_ORDER)
         for base in BASE_ORDER:
-            cfg = cfg_by_name.get(base)
-            rw_cap = int(cfg.rw_total_unit_days) * n if cfg else 0
+            rw_cap = base_rw_plan.get(base, 0)
             rw_n = base_rw.get(base, 0)
             gr_n = base_gr.get(base, 0)
             base_coverage.append(
@@ -566,7 +567,7 @@ def _role_fill_html(ctx) -> str:
 
 def build_pdf(ctx: QuarterlyReportContext, output_path: str) -> str:
     style.register_fonts()
-    running_header = f"Quarterly Staffing Report \u2014 {ctx.period}"
+    running_header = f"Quarterly Staffing Report: {ctx.period}"
     on_first, on_later = style.make_page_callbacks(
         footer_short_title=f"Quarterly Staffing {ctx.period}",
         running_header_title=running_header,
@@ -583,7 +584,7 @@ def build_pdf(ctx: QuarterlyReportContext, output_path: str) -> str:
 
     story = [
         style.title_banner(
-            f"QUARTERLY STAFFING REPORT \u2014 {ctx.period}",
+            f"QUARTERLY STAFFING REPORT: {ctx.period}",
             f"{ctx.dates}  |  {ctx.weeks_count}-Week Period",
             meta_line=f"Prepared {ctx.prepared_date} \u00b7 CONFIDENTIAL",
         ),
@@ -711,7 +712,7 @@ def build_html(
         else ""
     )
     body = _summary_html(ctx)
-    body += rh.section_bar("KEY PERFORMANCE INDICATORS — QUARTER AVERAGES")
+    body += rh.section_bar("KEY PERFORMANCE INDICATORS: QUARTER AVERAGES")
     body += rh.body_cell(
         rh.kpi_strip(_kpis_with_deltas(ctx, prior_ctx), ctx.kpi_status) + kpi_note
     )
@@ -786,7 +787,7 @@ def build_html(
             f"Prepared {ctx.prepared_date} &middot; CONFIDENTIAL"
         ),
         body=body,
-        doc_title=f"Quarterly Staffing Report — {ctx.period}",
+        doc_title=f"Quarterly Staffing Report: {ctx.period}",
     )
     with open(output_path, "w", encoding="utf-8") as f:
         f.write(html)

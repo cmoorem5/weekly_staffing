@@ -1,0 +1,56 @@
+{% extends "dashboard/base.html" %}
+{% block title %}Training groups{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb" class="mb-2">
+  <ol class="breadcrumb small mb-0">
+    <li class="breadcrumb-item"><a href="{% url 'settings_index' %}">Settings</a></li>
+    <li class="breadcrumb-item active" aria-current="page">Training groups</li>
+  </ol>
+</nav>
+
+<h1 class="bmf-page-title">Training groups</h1>
+<p class="bmf-page-subtitle">
+  Every training code found on the saved schedules, A to Z so spelling variants sit together.
+  Type the same group name beside each variant of one class (for example AUDIO and AUDIO TEST
+  both as "Audio") and the dashboard's training table counts them as one row. Leave a box blank
+  to keep the code as it is. This only changes how training is reported; it does not change how
+  a schedule cell is read on import.
+</p>
+
+{% if rows %}
+<form method="post">
+  {% csrf_token %}
+  <datalist id="group-names">
+    {% for g in group_names %}<option value="{{ g }}">{% endfor %}
+  </datalist>
+  <div class="card bmf-card shadow-sm">
+    <div class="card-header bmf-card-header">{{ rows|length }} code{{ rows|length|pluralize }}, {{ n_groups }} group{{ n_groups|pluralize }} so far</div>
+    <div class="card-body p-0">
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th scope="col">Code on the schedule</th>
+            <th scope="col" class="text-end" style="width: 8rem;">People-days</th>
+            <th scope="col" style="width: 18rem;">Report as</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+          <tr>
+            <td>{{ r.code }}<input type="hidden" name="code_{{ r.i }}" value="{{ r.code }}"></td>
+            <td class="text-end">{{ r.total }}</td>
+            <td><input type="text" class="form-control form-control-sm" name="group_{{ r.i }}" value="{{ r.group }}" list="group-names" maxlength="64" placeholder="{{ r.code }}" aria-label="Report {{ r.code }} as"></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="card-footer">
+      <button type="submit" class="btn btn-primary">Save groups</button>
+    </div>
+  </div>
+</form>
+{% else %}
+<p class="text-muted">No training found on saved schedules yet.</p>
+{% endif %}
+{% endblock %}

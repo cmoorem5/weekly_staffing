@@ -65,7 +65,11 @@ def monthly_report(request):
                 )
 
                 path = export_monthly_report_html(
-                    DB_PATH, start, end, _resolve_output_dir()
+                    DB_PATH,
+                    start,
+                    end,
+                    _resolve_output_dir(),
+                    notes=request.POST.get("notes") or "",
                 )
                 content_type = "text/html; charset=utf-8"
             elif fmt == "pdf":
