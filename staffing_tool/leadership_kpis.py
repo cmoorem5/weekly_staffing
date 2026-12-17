@@ -7,10 +7,13 @@ figures match them. Runs on the dashboard loader's private copy of the database
 
 from __future__ import annotations
 
+from datetime import date
+
 from sqlalchemy import create_engine
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from .fiscal_year import fy_label_year, fy_week1_sunday_containing
 from .metrics import (
     BASE_DISPLAY_ORDER,
     ROLE_CAPACITY_PER_WEEK,
@@ -23,6 +26,40 @@ from .metrics import (
 from .models import BaseConfig, WeeklyPersonShift, WeeklyStaffing
 from .report_data import load_trend_targets
 from .training_days import group_codes, load_training_groups, training_days_by_week
+
+
+def fiscal_year_of_week(week_start: str) -> int:
+    """Fiscal year label (FY2027 = the year ending Sept 2027) for a week's Sunday."""
+    return fy_label_year(fy_week1_sunday_containing(date.fromisoformat(week_start)))
+
+
+def fy_kpi_averages(session: Session) -> list[dict]:
+    """Mean weekly OT dependency and shift exception % per fiscal year.
+
+    Over every stored week, not the dashboard's date window, so a year to date
+    can sit beside the prior full year. Each year is the plain mean of its
+    weekly ratios (the report KPI rule); the newest year is to date.
+    """
+    rows = session.query(WeeklyStaffing).order_by(WeeklyStaffing.week_start).all()
+    if not rows:
+        return []
+    configs = session.query(BaseConfig).all()
+    cov = coverages_by_week(session, [str(r.week_start) for r in rows])
+    by_fy: dict[int, list[tuple[float, float]]] = {}
+    for row in rows:
+        wm = compute_week_metrics(row, cov[str(row.week_start)], configs)
+        by_fy.setdefault(fiscal_year_of_week(str(row.week_start)), []).append(
+            (wm.ot_dependency, wm.leave_exposure)
+        )
+    return [
+        {
+            "fy": fy,
+            "weeks": len(vals),
+            "ot": round(sum(v[0] for v in vals) / len(vals), 4),
+            "exc": round(sum(v[1] for v in vals) / len(vals), 4),
+        }
+        for fy, vals in sorted(by_fy.items())
+    ]
 
 
 def load_weekly_kpis(db_file: str, from_week: str) -> dict | None:
@@ -110,6 +147,7 @@ def load_weekly_kpis(db_file: str, from_week: str) -> dict | None:
             return {
                 "weeks": weeks,
                 "targets": load_trend_targets(session),
+                "fy": fy_kpi_averages(session),
                 "capacity": [ROLE_CAPACITY_PER_WEEK[r] for r in ("RN", "MEDIC", "EMT")],
                 "seat_shifts": TOTAL_PERSON_SHIFTS,
             }

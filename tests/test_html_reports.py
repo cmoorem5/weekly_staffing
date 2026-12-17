@@ -8,7 +8,7 @@ from pathlib import Path
 from staffing_tool import report_html as rh
 from staffing_tool.db import init_db, session_scope
 from staffing_tool.leadership_dashboard import summarize_weeks
-from staffing_tool.metrics import ROLE_FILL_LABELS, compute_role_fill
+from staffing_tool.metrics import compute_role_fill
 from staffing_tool.models import WeeklyPersonShift, WeeklyStaffing
 from staffing_tool.monthly_html_report import (
     _summary,
@@ -246,15 +246,43 @@ class HtmlReportExportTests(TempDbTestCase):
         self.assertIn("Night Fill", html)
         self.assertIn("FILL RATE BY ROLE", html)
 
-    def test_weekly_html_has_day_night_and_role_fill(self):
+    def test_weekly_html_has_day_night_fill_without_role_fill(self):
         path = export_weekly_staffing_html(self.db_path, "2025-12-07", self.out_dir)
         html = Path(path).read_text(encoding="utf-8")
-        self.assertIn("DAY / NIGHT", html)
+        self.assertIn("DAY / NIGHT FILL", html)
         self.assertIn("Day (56 required)", html)
-        for label in ROLE_FILL_LABELS.values():
-            self.assertIn(label, html)
-        # The role labels carry no descriptive parenthetical (see ROLE_FILL_LABELS).
-        self.assertNotIn("Flight Nurse", html)
+        # Slimmed down: the per-role worked/capacity table is not in the weekly.
+        self.assertNotIn("ROLE FILL", html)
+        self.assertNotIn("Capacity", html)
+
+    def test_weekly_html_exceptions_are_a_chart_of_what_occurred(self):
+        path = export_weekly_staffing_html(self.db_path, "2025-12-07", self.out_dir)
+        html = Path(path).read_text(encoding="utf-8")
+        self.assertIn('alt="Exceptions this week"', html)
+        self.assertNotIn("Top drivers", html)
+        self.assertNotIn("EXCEPTIONS THIS WEEK (", html)
+
+    def test_weekly_ot_and_exception_tiles_show_a_goal_not_a_status(self):
+        from staffing_tool import weekly_pdf_report as W
+
+        out = W._goal_only_tiles(
+            {
+                "OT Dependency": ("Action needed \u00b7 \u2264 8%", "#C00000"),
+                "Shift Exception %": ("Monitor \u00b7 \u2264 20%", "#E0A000"),
+                "Staffing Rate": ("On target \u00b7 \u2265 94%", "#2E7D32"),
+            },
+            {"OT Dependency": 0.08, "Shift Exception %": 0.2},
+        )
+        self.assertEqual(out["OT Dependency"], ("Goal \u2264 8%", W.GOAL_COLOR))
+        self.assertEqual(out["Shift Exception %"], ("Goal \u2264 20%", W.GOAL_COLOR))
+        self.assertEqual(out["Staffing Rate"][0], "On target \u00b7 \u2265 94%")
+
+    def test_exception_chart_leaves_off_types_that_did_not_occur(self):
+        from staffing_tool import weekly_pdf_report as W
+
+        ctx = W.load_week_report_data(self.db_path, "2025-12-07")
+        occurred = W._occurred_exceptions(ctx)
+        self.assertTrue(all(n > 0 for _c, n in occurred))
 
     def test_weekly_html_header_embeds_logo(self):
         path = export_weekly_staffing_html(self.db_path, "2025-12-07", self.out_dir)
@@ -266,7 +294,9 @@ class HtmlReportExportTests(TempDbTestCase):
     def test_share_bars_use_email_safe_table_cells(self):
         # Outlook drops CSS backgrounds on <div>, so the Share column bars
         # have to be table cells carrying the bgcolor attribute.
-        path = export_weekly_staffing_html(self.db_path, "2025-12-07", self.out_dir)
+        path = export_monthly_report_html(
+            self.db_path, "2025-12-01", "2025-12-31", self.out_dir
+        )
         html = Path(path).read_text(encoding="utf-8")
         # One bar color, matching the exception chart; no red "bad" bars.
         self.assertIn(f'<td bgcolor="{rh.BLUE}"', html)

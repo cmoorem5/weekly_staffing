@@ -203,6 +203,17 @@ class LoaderAndCliTests(TempDbTestCase):
         self.assertIsNone(w2["rf"])  # no person detail: not zero
         self.assertIsNone(w2["trn"])
         self.assertEqual(k["capacity"], [84, 84, 49])
+        # One fiscal year to date: plain mean of the weekly ratios.
+        self.assertEqual([f["fy"] for f in k["fy"]], [2027])
+        self.assertEqual(k["fy"][0]["weeks"], 2)
+        self.assertAlmostEqual(k["fy"][0]["ot"], (w1["ot"] + w2["ot"]) / 2, places=3)
+
+    def test_fiscal_year_follows_the_week_one_sunday_rule(self):
+        from staffing_tool.leadership_kpis import fiscal_year_of_week
+
+        self.assertEqual(fiscal_year_of_week("2025-09-28"), 2026)  # FY26 week 1
+        self.assertEqual(fiscal_year_of_week("2025-09-21"), 2025)
+        self.assertEqual(fiscal_year_of_week("2026-09-27"), 2027)
 
     def test_empty_database_has_no_weekly_kpis(self):
         self.assertFalse(load_dashboard_data(self.db_path).get("kpis"))

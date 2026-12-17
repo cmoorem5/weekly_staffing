@@ -142,7 +142,7 @@ class WeeklyReportTests(TempDbTestCase):
         self.assertEqual(shares["Mansfield"], "25.0%")
         self.assertEqual(shares["Manchester"], "n/a")
 
-    def test_weekly_html_includes_the_block_and_share_header(self):
+    def test_weekly_html_includes_the_block_and_gr_count_header(self):
         import os
         import tempfile
 
@@ -152,7 +152,9 @@ class WeeklyReportTests(TempDbTestCase):
             with open(path, encoding="utf-8") as fh:
                 html = fh.read()
         self.assertIn("WHY COVERAGE FELL SHORT", html)
-        self.assertIn("GR Share %", html)
+        self.assertNotIn("GR Share %", html)
+        self.assertIn("GR Shifts Staffed", html)
+        self.assertIn("% of GR Staffed", html)
         self.assertNotIn("GR Avail %", html)
 
 
