@@ -101,8 +101,9 @@ class WeeklyMissingSectionTests(TempDbTestCase):
         html = Path(
             W.export_weekly_staffing_html(self.db_path, "2025-12-07", self.out.name)
         ).read_text(encoding="utf-8")
-        self.assertIn("Per-day detail isn't available for this week", html)
-        self.assertIn("Exceptions by role aren't available for this week", html)
+        # Sections with no data for the week are left off, not shown as notes.
+        self.assertNotIn("DAILY DETAIL", html)
+        self.assertNotIn("Exceptions by role", html)
         pdf = W.export_weekly_staffing_pdf(self.db_path, "2025-12-07", self.out.name)
         self.assertGreater(os.path.getsize(pdf), 0)
 

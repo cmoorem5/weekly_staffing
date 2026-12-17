@@ -136,19 +136,26 @@ class BaseCoverageTableTests(unittest.TestCase):
         self.assertEqual(
             self.weekly._cellvalues,
             [
-                ["Base", "RW Shifts", "RW Avail %", "GR Shifts", "GR Share %"],
+                [
+                    "Base",
+                    "RW Shifts",
+                    "RW Avail %",
+                    "GR Shifts Staffed",
+                    "% of GR Staffed",
+                ],
                 ["Bedford", "20", "95.2%", "14", "100.0%"],
                 ["Plymouth", "14", "88.0%", "7", "50.0%"],
             ],
         )
 
-    def test_both_builders_share_content_and_styling(self):
-        self.assertEqual(self.weekly._cellvalues, self.quarterly._cellvalues)
-        self.assertEqual(cell_styles(self.weekly), cell_styles(self.quarterly))
+    def test_weekly_relabels_the_gr_share_column(self):
+        """Same numbers as quarterly, but labeled as a share of ground staffed."""
+        self.assertNotIn("GR Share %", self.weekly._cellvalues[0])
+        self.assertEqual(self.weekly._cellvalues[1:], self.quarterly._cellvalues[1:])
 
     def test_each_report_keeps_its_own_column_widths(self):
         """The one intentional difference between the two copies."""
-        self.assertEqual(col_widths(self.weekly), [108.0, 90.0, 90.0, 90.0, 162.0])
+        self.assertEqual(col_widths(self.weekly), [120.0, 90.0, 97.5, 120.0, 112.5])
         self.assertEqual(col_widths(self.quarterly), [129.6, 93.6, 93.6, 93.6, 129.6])
 
 

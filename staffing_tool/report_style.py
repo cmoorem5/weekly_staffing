@@ -769,8 +769,12 @@ def pct_value(cell: str) -> float | None:
 def base_coverage_fig(
     base_coverage: list[tuple[str, str, str, str, str]],
     targets: dict[str, float] | None = None,
+    show_gr_share: bool = True,
 ):
     """Coverage by base as two bar panels, rotor wing beside ground.
+
+    ``show_gr_share=False`` draws the rotor wing panel only (the weekly
+    report, where a per-base ground share confuses non-operations readers).
 
     Rows are the coverage table's (base, RW shifts, RW %, GR shifts, GR share).
     A base with no plan for a vehicle type (an em dash) is left off that
@@ -782,14 +786,16 @@ def base_coverage_fig(
     panels = (
         ("Rotor wing (RW) availability", 2, "System RW Coverage %"),
         ("Ground (GR) share of staffed shifts", 4, None),
-    )
+    )[: 2 if show_gr_share else 1]
     n_rows = max(
         (sum(1 for r in base_coverage if pct_value(r[idx]) is not None))
         for _t, idx, _m in panels
     )
-    fig, axes = plt.subplots(1, 2, figsize=(7.5, 0.5 + 0.32 * max(n_rows, 2)))
+    fig, axes = plt.subplots(
+        1, len(panels), figsize=(7.5, 0.5 + 0.32 * max(n_rows, 2)), squeeze=False
+    )
     fig.patch.set_facecolor("white")
-    for ax, (title, idx, metric) in zip(axes, panels, strict=True):
+    for ax, (title, idx, metric) in zip(axes[0], panels, strict=True):
         rows = [(r[0], pct_value(r[idx])) for r in base_coverage]
         rows = [(b, v) for b, v in rows if v is not None]
         names = [b for b, _v in rows]

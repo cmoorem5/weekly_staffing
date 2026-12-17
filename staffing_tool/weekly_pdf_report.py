@@ -127,15 +127,22 @@ class WeeklyReportContext:
         )
 
 
-# Shown in place of a section whose data the week was imported without.
-NO_DAILY_DETAIL_NOTE = (
-    "Per-day detail isn't available for this week. It fills in when the "
-    "week's schedule workbook is imported (Import schedule)."
-)
-NO_ROLE_EXCEPTIONS_NOTE = (
-    "Exceptions by role aren't available for this week: it was imported "
-    "without per-role detail. Week totals are in the exception breakdown above."
-)
+# Tiles that show the goal but are not graded: no status word, no color. The
+# goal comes from Settings -> KPI thresholds (see scripts/kpi_baseline.py for
+# where yearly results actually sit before changing it).
+GOAL_ONLY_TILES = ("OT Dependency", "Shift Exception %")
+GOAL_COLOR = "#6B7280"
+
+
+def _goal_only_tiles(
+    statuses: dict[str, tuple[str, str]], targets: dict[str, float]
+) -> dict[str, tuple[str, str]]:
+    out = {k: v for k, v in statuses.items() if k not in GOAL_ONLY_TILES}
+    for label in GOAL_ONLY_TILES:
+        target = targets.get(label)
+        if target is not None:
+            out[label] = (f"Goal \u2264 {100 * target:.0f}%", GOAL_COLOR)
+    return out
 
 
 def _pct(v: float) -> str:
@@ -474,15 +481,18 @@ def load_week_report_data(db_path: str, week_start: str) -> WeeklyReportContext:
 
         return WeeklyReportContext(
             trend_targets=load_trend_targets(session),
-            kpi_status=kpi_tile_statuses(
-                session,
-                {
-                    "Staffing Rate": metrics.staffing_rate,
-                    "OT Dependency": metrics.ot_dependency,
-                    "Shift Exception %": metrics.leave_exposure,
-                    "System RW %": metrics.system_rw_pct,
-                    "System GR %": metrics.system_gr_pct,
-                },
+            kpi_status=_goal_only_tiles(
+                kpi_tile_statuses(
+                    session,
+                    {
+                        "Staffing Rate": metrics.staffing_rate,
+                        "OT Dependency": metrics.ot_dependency,
+                        "Shift Exception %": metrics.leave_exposure,
+                        "System RW %": metrics.system_rw_pct,
+                        "System GR %": metrics.system_gr_pct,
+                    },
+                ),
+                load_trend_targets(session),
             ),
             week_start=week_start,
             week_of=week_of,
@@ -591,12 +601,56 @@ def _daily_table(ctx: WeeklyReportContext):
     return t
 
 
+WEEKLY_BASE_HEADERS = [
+    "Base",
+    "RW Shifts",
+    "RW Avail %",
+    "GR Shifts Staffed",
+    "% of GR Staffed",
+]
+
+
+def _weekly_base_rows(ctx: WeeklyReportContext) -> list[list[str]]:
+    """Base rows: RW availability, GR shifts staffed and their share of the total.
+
+    Ground is a system target (any base's crews cover any truck), so the
+    percentage is each base's share of the ground shifts staffed, not a
+    per-base availability. ``GR_SHARE_NOTE`` says so under the table.
+    """
+    return [list(r[:5]) for r in ctx.base_coverage]
+
+
+def _gr_total(ctx: WeeklyReportContext) -> int:
+    return sum(int(r[3]) for r in ctx.base_coverage if str(r[3]).isdigit())
+
+
+def _gr_share_note(ctx: WeeklyReportContext) -> str:
+    return (
+        f"{_gr_total(ctx)} ground shifts were staffed in total. Ground is covered "
+        "from any base, so the percentage shows each base's share of those shifts, "
+        "not how fully that base was staffed."
+    )
+
+
 def _base_coverage_table(ctx: WeeklyReportContext):
-    return style.base_coverage_table(ctx.base_coverage, [1.5, 1.25, 1.25, 1.25, 2.25])
+    rows = [WEEKLY_BASE_HEADERS] + _weekly_base_rows(ctx)
+    t = Table(rows, colWidths=style.full_width_col_widths([1.6, 1.2, 1.3, 1.6, 1.5]))
+    t.setStyle(
+        TableStyle(
+            style.data_table_style()
+            + [
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [style.WHITE, style.LGRAY]),
+                ("ALIGN", (1, 0), (-1, -1), "CENTER"),
+            ]
+            + style.num_style_cells([1, 2, 3, 4])
+        )
+    )
+    return t
 
 
-def _build_base_coverage_fig(ctx: WeeklyReportContext):
-    return style.base_coverage_fig(ctx.base_coverage, ctx.trend_targets)
+def _occurred_exceptions(ctx: WeeklyReportContext) -> list[tuple[str, int]]:
+    """Exception types that happened this week; zero types are left off."""
+    return [(code, n) for code, n in ctx.leave_breakdown if n]
 
 
 def _ot_rows(ctx: WeeklyReportContext) -> list[list[str]]:
@@ -657,7 +711,7 @@ def _ot_by_role_table(ctx: WeeklyReportContext):
                     style.F("IBMPlexMonoBold"),
                 ),
             ]
-            + style.num_style_cells([1, 2, 3])
+            + style.num_style_cells([1, 2, 3, 4])
         )
     )
     return t
@@ -742,7 +796,7 @@ def _trend_chart(ctx: WeeklyReportContext):
 
 
 def _build_exception_bar_fig(ctx: WeeklyReportContext):
-    return style.exception_bar_fig(ctx.leave_breakdown)
+    return style.exception_bar_fig(_occurred_exceptions(ctx))
 
 
 def _exception_bar_chart(ctx: WeeklyReportContext):
@@ -786,28 +840,15 @@ def build_pdf(ctx: WeeklyReportContext, output_path: str) -> str:
     ]
 
     for title, flowable, gap in (
-        ("EXCEPTION BREAKDOWN THIS WEEK", _exception_bar_chart(ctx), 8),
+        ("EXCEPTIONS THIS WEEK", _exception_bar_chart(ctx), 8),
         ("OVERTIME BY ROLE", _ot_by_role_table(ctx), 10),
-        (
-            "SCHEDULE EXCEPTIONS BY ROLE",
-            _exception_by_role_table(ctx)
-            if ctx.has_role_exceptions
-            else _missing_note(NO_ROLE_EXCEPTIONS_NOTE),
-            10,
-        ),
-        (
-            "DAILY DETAIL",
-            _daily_table(ctx)
-            if ctx.has_daily_detail
-            else _missing_note(NO_DAILY_DETAIL_NOTE),
-            10,
-        ),
+        *([("DAILY DETAIL", _daily_table(ctx), 10)] if ctx.has_daily_detail else []),
         (
             "COVERAGE BY BASE",
             [
-                style.chart_to_image(_build_base_coverage_fig(ctx), style.USABLE_W),
-                Spacer(1, 6),
                 _base_coverage_table(ctx),
+                Spacer(1, 4),
+                _missing_note(_gr_share_note(ctx)),
             ],
             10,
         ),
@@ -873,9 +914,7 @@ def _summary_lines(ctx: WeeklyReportContext) -> list[str]:
     if ot:
         ot_total = sum(row[3] for row in ctx.ot_by_role)
         target = targets.get("OT Dependency")
-        target_txt = (
-            f" (target \u2264 {100 * target:.0f}%)" if target is not None else ""
-        )
+        target_txt = f" (goal \u2264 {100 * target:.0f}%)" if target is not None else ""
         lines.append(f"OT dependency was {ot}{target_txt}, {ot_total} OT shifts.")
 
     exceptions = sum(count for _code, count in ctx.leave_breakdown)
@@ -909,7 +948,6 @@ def _summary_lines(ctx: WeeklyReportContext) -> list[str]:
 
 
 def build_html(ctx: WeeklyReportContext, output_path: str, notes: str = "") -> str:
-    top2 = _leave_top2(ctx)
     navy, lgray, mgray = "#052C47", "#E6E6E6", "#CBC7D1"
 
     trend_b64 = _fig_to_png_base64(_build_trend_fig(ctx)) if ctx.trend_data else ""
@@ -931,8 +969,6 @@ def build_html(ctx: WeeklyReportContext, output_path: str, notes: str = "") -> s
         meta=f"Prepared {ctx.prepared_date} &middot; CONFIDENTIAL",
     )
 
-    grid_label = ", ".join(EXCEPTION_GRID_COLS)
-
     daily_rows = [list(r) for r in ctx.daily_data]
     ft, rw, gr, exc = ctx.daily_totals
     daily_rows.append(["Week Total", ft, rw, gr, exc])
@@ -947,8 +983,8 @@ def build_html(ctx: WeeklyReportContext, output_path: str, notes: str = "") -> s
     )
 
     base_table = _html_data_table(
-        style.BASE_COVERAGE_HEADERS,
-        [list(r) for r in ctx.base_coverage],
+        WEEKLY_BASE_HEADERS,
+        _weekly_base_rows(ctx),
         navy=navy,
         lgray=lgray,
         mgray=mgray,
@@ -965,33 +1001,12 @@ def build_html(ctx: WeeklyReportContext, output_path: str, notes: str = "") -> s
         total_row=True,
     )
 
-    exc_role_rows = [
-        [label, *[str(v) for v in vals]] for label, *vals in ctx.exception_by_role
-    ]
-    exc_role_rows.append(["Total", *[str(v) for v in ctx.exception_col_totals]])
-    exc_role_table = _html_data_table(
-        ["Role", *EXCEPTION_GRID_COLS],
-        exc_role_rows,
-        navy=navy,
-        lgray=lgray,
-        mgray=mgray,
-        right_cols=set(range(1, len(EXCEPTION_GRID_COLS) + 1)),
-        total_row=True,
-    )
-    # Sections the week was imported without show one line, not zeros.
-    exc_role_section = (
-        exc_role_table + rh.note("Shift counts by role and exception type.")
-        if ctx.has_role_exceptions
-        else rh.note(NO_ROLE_EXCEPTIONS_NOTE)
-    )
-    daily_section = (
-        daily_table if ctx.has_daily_detail else rh.note(NO_DAILY_DETAIL_NOTE)
-    )
-
-    counts = dict(ctx.leave_breakdown)
-    top2_note = ", ".join(
-        f"{code} ({counts[code]})"
-        for code in sorted(top2, key=lambda c: counts[c], reverse=True)
+    # A week imported without per-day detail leaves the section off entirely.
+    daily_block = (
+        _html_section_bar("DAILY DETAIL", navy)
+        + f'<tr><td style="padding:12px 16px;">{daily_table}</td></tr>'
+        if ctx.has_daily_detail
+        else ""
     )
 
     dn_table = _html_data_table(
@@ -1010,29 +1025,10 @@ def build_html(ctx: WeeklyReportContext, output_path: str, notes: str = "") -> s
         if over_plan
         else ""
     )
-    if ctx.role_fill:
-        role_table = _html_data_table(
-            ["Role", "Worked", "Capacity", "Fill Rate"],
-            [list(r) for r in ctx.role_fill],
-            navy=navy,
-            lgray=lgray,
-            mgray=mgray,
-            right_cols={1, 2, 3},
-        )
-        fill_note = rh.note(
-            "Worked = staffed + OT person-shifts from the imported schedule; "
-            "capacity is the weekly person-shift plan per role."
-        )
-        fill_section = (
-            _html_section_bar("DAY / NIGHT &amp; ROLE FILL", navy)
-            + f'<tr><td style="padding:12px 16px;">{dn_table}{dn_note}'
-            f'<div style="height:12px;"></div>{role_table}{fill_note}</td></tr>'
-        )
-    else:
-        fill_section = (
-            _html_section_bar("DAY / NIGHT FILL", navy)
-            + f'<tr><td style="padding:12px 16px;">{dn_table}{dn_note}</td></tr>'
-        )
+    fill_section = (
+        _html_section_bar("DAY / NIGHT FILL", navy)
+        + f'<tr><td style="padding:12px 16px;">{dn_table}{dn_note}</td></tr>'
+    )
 
     trend_section = ""
     if trend_b64:
@@ -1044,8 +1040,14 @@ def build_html(ctx: WeeklyReportContext, output_path: str, notes: str = "") -> s
             f"</td></tr>"
         )
 
-    coverage_chart = rh.chart_img(
-        _fig_to_png_base64(_build_base_coverage_fig(ctx)), "Coverage by base"
+    occurred = _occurred_exceptions(ctx)
+    exception_section = (
+        rh.chart_img(
+            _fig_to_png_base64(style.exception_bar_fig(occurred)),
+            "Exceptions this week",
+        )
+        if occurred
+        else rh.note("No shift exceptions this week.")
     )
 
     html = f"""<!DOCTYPE html>
@@ -1072,13 +1074,10 @@ def build_html(ctx: WeeklyReportContext, output_path: str, notes: str = "") -> s
 
 {trend_section}
 
-{_html_section_bar("DAILY DETAIL", navy)}
-<tr><td style="padding:12px 16px;">{daily_section}
-</td></tr>
+{daily_block}
 
 {_html_section_bar("COVERAGE BY BASE", navy)}
-<tr><td style="padding:12px 16px;">{coverage_chart}
-<div style="height:12px;"></div>{base_table}</td></tr>
+<tr><td style="padding:12px 16px;">{base_table}{rh.note(_gr_share_note(ctx))}</td></tr>
 {rh.reasons_block(ctx.reasons)}
 
 {fill_section}
@@ -1088,11 +1087,8 @@ def build_html(ctx: WeeklyReportContext, output_path: str, notes: str = "") -> s
 {rh.note("OT shift counts by RN, Paramedic, and EMT (day / night).")}
 </td></tr>
 
-{_html_section_bar(f"EXCEPTIONS THIS WEEK ({grid_label})", navy)}
-<tr><td style="padding:12px 16px;">
-{rh.exception_mix_table(ctx.leave_breakdown, top2)}
-{rh.note(f"Top drivers: {top2_note or 'n/a'}.")}
-<div style="height:12px;"></div>{exc_role_section}
+{_html_section_bar("EXCEPTIONS THIS WEEK", navy)}
+<tr><td style="padding:12px 16px;">{exception_section}
 </td></tr>
 
 <tr><td style="padding:16px 24px;font-size:11px;color:#666;border-top:1px solid {mgray};">
