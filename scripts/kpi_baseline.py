@@ -2,7 +2,7 @@
 """
 Where OT dependency and shift exception % actually sit, to set realistic goals.
 
-Read-only. Prints, per fiscal year and for the last 26 weeks, the mean, median,
+Read-only. Prints, per fiscal year (Sunday of week 1 on or before Sept 28) and for the last 26 weeks, the mean, median,
 best, worst and middle-half range of each weekly figure, how many weeks met the
 goal now in Settings -> KPI thresholds, and a suggested goal: the 25th
 percentile of the last full run of weeks (a goal the program beats about one
@@ -24,16 +24,10 @@ _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from staffing_tool.leadership_kpis import load_weekly_kpis
+from staffing_tool.leadership_kpis import fiscal_year_of_week, load_weekly_kpis
 from staffing_tool.paths import staffing_db_path
 
 KPIS = (("ot", "OT Dependency"), ("exc", "Shift Exception %"))
-
-
-def fiscal_year(week_start: str) -> int:
-    """FY runs Oct 1 to Sep 30; the week's Sunday decides."""
-    y, m = int(week_start[:4]), int(week_start[5:7])
-    return y + 1 if m >= 10 else y
 
 
 def summarize(values: list[float]) -> dict[str, float]:
@@ -72,7 +66,7 @@ def main() -> int:
         print(f"\n{label}  (goal now: {'n/a' if goal is None else f'<= {goal:.0%}'})")
         groups: dict[str, list[float]] = {}
         for w in weeks:
-            groups.setdefault(f"FY{fiscal_year(w['w'])}", []).append(w[key])
+            groups.setdefault(f"FY{fiscal_year_of_week(w['w'])}", []).append(w[key])
         groups["Last 26 weeks"] = [w[key] for w in weeks[-26:]]
         print(
             f"  {'Period':<14}{'Weeks':>6}{'Mean':>8}{'Median':>8}{'Best':>8}"

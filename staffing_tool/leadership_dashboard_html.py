@@ -314,9 +314,17 @@ function renderTrends() {
   card.style.display = "";
   const tg = DATA.kpis.targets || {};
   const sub = (name, op) => (tg[name] != null ? "target " + op + " " + Math.round(tg[name] * 100) + "%" : "no target set");
+  const fy = DATA.kpis.fy || [], cur = fy[fy.length - 1];
+  // Averages for the weeks in range, then each fiscal year (the newest is to date).
+  const avgLine = (key) => {
+    const rng = ks.reduce((a, k) => a + k[key], 0) / ks.length;
+    const yrs = fy.slice(-2).reverse().map((f, i) => "FY" + f.fy + (i === 0 && f === cur ? " to date " : " ") + (f[key] * 100).toFixed(1) + "% (" + f.weeks + " wks)");
+    return "Average: " + (rng * 100).toFixed(1) + "% in range" + (yrs.length ? " \u00b7 " + yrs.join(" \u00b7 ") : "");
+  };
+  const withAvg = (html, key) => html.replace("</div><svg", "</div><div class='sub2'>" + esc(avgLine(key)) + "</div><svg");
   $("trends").innerHTML =
-    lineChart("OT dependency", sub("OT Dependency", "\u2264"), ks.map((k) => ({ w: k.w, v: k.ot * 100 })), tg["OT Dependency"]) +
-    lineChart("Shift exception %", sub("Shift Exception %", "\u2264"), ks.map((k) => ({ w: k.w, v: k.exc * 100 })), tg["Shift Exception %"]);
+    withAvg(lineChart("OT dependency", sub("OT Dependency", "\u2264"), ks.map((k) => ({ w: k.w, v: k.ot * 100 })), tg["OT Dependency"]), "ot") +
+    withAvg(lineChart("Shift exception %", sub("Shift Exception %", "\u2264"), ks.map((k) => ({ w: k.w, v: k.exc * 100 })), tg["Shift Exception %"]), "exc");
 }
 
 function money(n) { return "$" + nf(Math.round(n)); }
